@@ -102,21 +102,24 @@ defmodule Habitlist.Checklists do
 
   Uses upsert semantics: creates a new completion if none exists,
   or updates the existing one. The timestamp is used for LWW merge.
+
+  The task must belong to the user (enforced via pattern matching).
+  Returns `{:error, changeset}` if the timestamp is older than existing.
   """
   @spec toggle_completion(User.t(), Task.t(), Date.t(), boolean(), DateTime.t() | nil) ::
           {:ok, Completion.t()} | {:error, Ecto.Changeset.t()}
   def toggle_completion(
-        %User{} = user,
-        %Task{} = task,
+        %User{id: user_id},
+        %Task{id: task_id, user_id: user_id},
         %Date{} = date,
         completed,
         timestamp \\ nil
       ) do
     timestamp = timestamp || DateTime.utc_now(:microsecond)
 
-    case Repo.get_by(Completion, user_id: user.id, task_id: task.id, date: date) do
+    case Repo.get_by(Completion, user_id: user_id, task_id: task_id, date: date) do
       nil ->
-        %Completion{user_id: user.id, task_id: task.id}
+        %Completion{user_id: user_id, task_id: task_id}
         |> Completion.create_changeset(%{date: date, completed: completed, updated_at: timestamp})
         |> Repo.insert()
 

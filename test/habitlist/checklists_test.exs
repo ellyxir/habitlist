@@ -411,5 +411,16 @@ defmodule Habitlist.ChecklistsTest do
         Checklists.toggle_completion(user, fake_task, date, true)
       end
     end
+
+    test "toggle_completion/4 fails when task belongs to different user", %{user: user} do
+      other_user = Habitlist.AccountsFixtures.user_fixture()
+      other_task = task_fixture(other_user, %{name: "Other's task"})
+      date = ~D[2026-03-01]
+
+      # Pattern match guard prevents mismatched user/task
+      assert_raise FunctionClauseError, fn ->
+        Checklists.toggle_completion(user, other_task, date, true)
+      end
+    end
   end
 end
