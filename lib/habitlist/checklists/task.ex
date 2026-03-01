@@ -57,9 +57,11 @@ defmodule Habitlist.Checklists.Task do
     |> cast(attrs, [:name, :position, :visibility])
     |> validate_required([:name, :position])
     |> validate_length(:name, min: 1, max: 255)
+    |> validate_length(:position, min: 1, max: 1024)
     |> put_change(:name_updated_at, now)
     |> put_change(:position_updated_at, now)
     |> put_change(:visibility_updated_at, now)
+    |> put_change(:archived_updated_at, now)
   end
 
   @doc """
@@ -72,6 +74,7 @@ defmodule Habitlist.Checklists.Task do
     task
     |> cast(attrs, [:name, :position, :visibility])
     |> validate_length(:name, min: 1, max: 255)
+    |> validate_length(:position, min: 1, max: 1024)
     |> maybe_set_field_timestamp(:name, :name_updated_at, now)
     |> maybe_set_field_timestamp(:position, :position_updated_at, now)
     |> maybe_set_field_timestamp(:visibility, :visibility_updated_at, now)

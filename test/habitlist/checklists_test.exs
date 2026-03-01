@@ -121,5 +121,93 @@ defmodule Habitlist.ChecklistsTest do
       assert {:ok, unarchived} = Checklists.toggle_archived(task, false)
       assert unarchived.archived == false
     end
+
+    test "create_task/2 uses provided position", %{user: user} do
+      {:ok, task} = Checklists.create_task(user, %{name: "Custom", position: "abc"})
+
+      assert task.position == "abc"
+    end
+
+    test "create_task/2 sets all LWW timestamps on create", %{user: user} do
+      {:ok, task} = Checklists.create_task(user, %{name: "Test"})
+
+      assert task.name_updated_at != nil
+      assert task.position_updated_at != nil
+      assert task.visibility_updated_at != nil
+      assert task.archived_updated_at != nil
+    end
+
+    test "update_task/2 can change visibility", %{user: user} do
+      task = task_fixture(user, %{visibility: :public})
+
+      assert {:ok, updated} = Checklists.update_task(task, %{visibility: :private})
+      assert updated.visibility == :private
+      assert updated.visibility_updated_at != nil
+    end
+
+    test "update_task/2 with empty attrs succeeds without timestamp changes", %{user: user} do
+      task = task_fixture(user)
+      original_name_updated_at = task.name_updated_at
+
+      assert {:ok, updated} = Checklists.update_task(task, %{})
+      assert updated.name_updated_at == original_name_updated_at
+    end
+
+    test "update_task/2 can change position and sets timestamp", %{user: user} do
+      task = task_fixture(user, %{position: "n"})
+      original_position_updated_at = task.position_updated_at
+
+      assert {:ok, updated} = Checklists.update_task(task, %{position: "a"})
+      assert updated.position == "a"
+
+      assert DateTime.compare(updated.position_updated_at, original_position_updated_at) in [
+               :eq,
+               :gt
+             ]
+    end
+
+    test "create_task/2 rejects empty name", %{user: user} do
+      assert {:error, changeset} = Checklists.create_task(user, %{name: ""})
+      # validate_required triggers first for empty string
+      assert %{name: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "create_task/2 rejects name exceeding 255 chars", %{user: user} do
+      long_name = String.duplicate("a", 256)
+
+      assert {:error, changeset} = Checklists.create_task(user, %{name: long_name})
+      assert %{name: ["should be at most 255 character(s)"]} = errors_on(changeset)
+    end
+
+    test "create_task/2 rejects invalid visibility", %{user: user} do
+      assert {:error, changeset} =
+               Checklists.create_task(user, %{name: "Test", visibility: :invalid})
+
+      assert %{visibility: ["is invalid"]} = errors_on(changeset)
+    end
+
+    test "create_task/2 rejects position exceeding 1024 chars", %{user: user} do
+      long_position = String.duplicate("a", 1025)
+
+      assert {:error, changeset} =
+               Checklists.create_task(user, %{name: "Test", position: long_position})
+
+      assert %{position: ["should be at most 1024 character(s)"]} = errors_on(changeset)
+    end
+
+    test "update_task/2 rejects name exceeding 255 chars", %{user: user} do
+      task = task_fixture(user)
+      long_name = String.duplicate("a", 256)
+
+      assert {:error, changeset} = Checklists.update_task(task, %{name: long_name})
+      assert %{name: ["should be at most 255 character(s)"]} = errors_on(changeset)
+    end
+
+    test "update_task/2 rejects invalid visibility", %{user: user} do
+      task = task_fixture(user)
+
+      assert {:error, changeset} = Checklists.update_task(task, %{visibility: :invalid})
+      assert %{visibility: ["is invalid"]} = errors_on(changeset)
+    end
   end
 end

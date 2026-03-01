@@ -51,7 +51,8 @@ defmodule Habitlist.Checklists do
   """
   @spec create_task(User.t(), map()) :: {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
   def create_task(%User{} = user, attrs) do
-    position = attrs[:position] || next_position(user)
+    # Handle both string and atom keys for position
+    position = attrs[:position] || attrs["position"] || next_position(user)
 
     %Task{user_id: user.id}
     |> Task.create_changeset(Map.put(attrs, :position, position))
@@ -74,7 +75,7 @@ defmodule Habitlist.Checklists do
   Archives or unarchives a task.
   """
   @spec toggle_archived(Task.t(), boolean()) :: {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
-  def toggle_archived(%Task{} = task, archived) do
+  def toggle_archived(%Task{} = task, archived) when is_boolean(archived) do
     task
     |> Task.archive_changeset(archived)
     |> Repo.update()
