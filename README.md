@@ -69,6 +69,7 @@ Set these environment variables:
 | `SMTP_SSL` | No | Use SSL (default: true) |
 | `SMTP_USERNAME` | If SMTP | SMTP username |
 | `SMTP_PASSWORD` | If SMTP | SMTP password |
+| `MAILER_FROM` | No | Email "from" address (default: noreply@example.com) |
 
 ## Deployment
 
