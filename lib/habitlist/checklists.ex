@@ -7,6 +7,7 @@ defmodule Habitlist.Checklists do
   alias Habitlist.Accounts.User
   alias Habitlist.Checklists.Completion
   alias Habitlist.Checklists.Task
+  alias Habitlist.FractionalIndex
   alias Habitlist.Repo
 
   # --- Tasks ---
@@ -174,8 +175,7 @@ defmodule Habitlist.Checklists do
 
   # --- Position helpers ---
 
-  @first_position "n"
-
+  @spec next_position(User.t()) :: String.t()
   defp next_position(%User{} = user) do
     last_task =
       Task
@@ -185,8 +185,8 @@ defmodule Habitlist.Checklists do
       |> Repo.one()
 
     case last_task do
-      nil -> @first_position
-      task -> task.position <> "V"
+      nil -> FractionalIndex.midpoint(nil, nil)
+      task -> FractionalIndex.midpoint(task.position, nil)
     end
   end
 end
