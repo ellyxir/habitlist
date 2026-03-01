@@ -423,4 +423,90 @@ defmodule Habitlist.ChecklistsTest do
       end
     end
   end
+
+  describe "pubsub broadcasts" do
+    setup do
+      user = Habitlist.AccountsFixtures.user_fixture()
+      %{user: user}
+    end
+
+    test "create_task/2 broadcasts task_created to tasks channel", %{user: user} do
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, task} = Checklists.create_task(user, %{name: "Test task"})
+
+      assert_receive {:task_created, ^task}
+    end
+
+    test "create_task/2 does not broadcast on error", %{user: user} do
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:error, _changeset} = Checklists.create_task(user, %{name: ""})
+
+      refute_receive {:task_created, _}
+    end
+
+    test "update_task/2 broadcasts task_updated to tasks channel", %{user: user} do
+      task = task_fixture(user, %{name: "Original"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, updated_task} = Checklists.update_task(task, %{name: "Updated"})
+
+      assert_receive {:task_updated, ^updated_task}
+    end
+
+    test "update_task/2 does not broadcast on error", %{user: user} do
+      task = task_fixture(user)
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:error, _changeset} = Checklists.update_task(task, %{name: String.duplicate("a", 256)})
+
+      refute_receive {:task_updated, _}
+    end
+
+    test "toggle_archived/2 broadcasts task_archived when archiving", %{user: user} do
+      task = task_fixture(user)
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, archived_task} = Checklists.toggle_archived(task, true)
+
+      assert_receive {:task_archived, ^archived_task}
+    end
+
+    test "toggle_archived/2 broadcasts task_unarchived when unarchiving", %{user: user} do
+      task = task_fixture(user, %{archived: true})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, unarchived_task} = Checklists.toggle_archived(task, false)
+
+      assert_receive {:task_unarchived, ^unarchived_task}
+    end
+
+    test "toggle_completion/4 broadcasts completion_toggled to completions channel", %{user: user} do
+      task = task_fixture(user)
+      date = ~D[2026-03-01]
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:completions")
+
+      {:ok, _completion} = Checklists.toggle_completion(user, task, date, true)
+
+      assert_receive {:completion_toggled, task_id, true}
+      assert task_id == task.id
+    end
+
+    test "toggle_completion/4 does not broadcast on stale timestamp error", %{user: user} do
+      task = task_fixture(user)
+      date = ~D[2026-03-01]
+      newer_timestamp = ~U[2026-03-01 12:00:00.000000Z]
+      older_timestamp = ~U[2026-03-01 10:00:00.000000Z]
+
+      {:ok, _} = Checklists.toggle_completion(user, task, date, true, newer_timestamp)
+
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:completions")
+
+      {:error, _changeset} =
+        Checklists.toggle_completion(user, task, date, false, older_timestamp)
+
+      refute_receive {:completion_toggled, _, _}
+    end
+  end
 end
