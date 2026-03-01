@@ -1,18 +1,12 @@
 # Habitlist
 
-To start your Phoenix server:
+A local-first daily habit tracker app.
+I have the same TO-DO list every day and it makes me feel good to check off my items as I do them.
+I hate most todo list apps because:
+- I want local first, I don't want to wait for it to load
+- I want it on my desktop PC, any browser, on my phone - and sync'd
+- I want public accountability. Some days are hard. Knowing people can see me and even react can help a lot.
 
-* Run `mix setup` to install and setup dependencies
-* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
+Eventually I'd like this app to publish to ActivityPub (Fediverse) and also on ATProto. First I'll
+get this working on just web.
 
-Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
-
-Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
-
-## Learn more
-
-* Official website: https://www.phoenixframework.org/
-* Guides: https://hexdocs.pm/phoenix/overview.html
-* Docs: https://hexdocs.pm/phoenix
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
