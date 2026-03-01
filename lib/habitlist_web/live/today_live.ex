@@ -7,6 +7,12 @@ defmodule HabitlistWeb.TodayLive do
 
   Task items are streamed as `{task, completed}` tuples where `completed`
   is a boolean indicating the completion status for today's date.
+
+  ## PubSub
+
+  Subscribes to user-scoped topics for real-time sync across tabs/devices:
+  - `user:{id}:tasks` - Task create/update/archive events
+  - `user:{id}:completions` - Completion toggle events
   """
   use HabitlistWeb, :live_view
 
@@ -20,6 +26,10 @@ defmodule HabitlistWeb.TodayLive do
   def mount(_params, _session, socket) do
     user = socket.assigns.current_scope.user
     today = Date.utc_today()
+
+    if connected?(socket) do
+      subscribe(user.id)
+    end
 
     tasks = Checklists.list_tasks(user)
     completions = Checklists.get_completions_for_date(user, today)
@@ -134,6 +144,8 @@ defmodule HabitlistWeb.TodayLive do
     """
   end
 
+  # Event Handlers
+
   @impl true
   def handle_event("toggle_completion", %{"task-id" => task_id}, socket) do
     user = socket.assigns.current_scope.user
@@ -142,10 +154,13 @@ defmodule HabitlistWeb.TodayLive do
     task = Checklists.get_task!(user, task_id)
     completions = Checklists.get_completions_for_date(user, today)
     current_completed = task_completed?(completions, task.id)
+    new_completed = not current_completed
 
-    {:ok, _completion} = Checklists.toggle_completion(user, task, today, not current_completed)
+    {:ok, _completion} = Checklists.toggle_completion(user, task, today, new_completed)
 
-    {:noreply, stream_insert(socket, :tasks, {task, not current_completed})}
+    broadcast(user.id, :completions, {:completion_toggled, task.id, new_completed})
+
+    {:noreply, stream_insert(socket, :tasks, {task, new_completed})}
   end
 
   @impl true
@@ -160,6 +175,8 @@ defmodule HabitlistWeb.TodayLive do
 
           case Checklists.create_task(user, %{name: trimmed_name}) do
             {:ok, task} ->
+              broadcast(user.id, :tasks, {:task_created, task})
+
               socket
               |> stream_insert(:tasks, {task, false})
               |> assign(:new_task_form, to_form(%{"name" => ""}, as: :task))
@@ -233,6 +250,8 @@ defmodule HabitlistWeb.TodayLive do
               completions = Checklists.get_completions_for_date(user, today)
               completed = task_completed?(completions, task.id)
 
+              broadcast(user.id, :tasks, {:task_updated, updated_task})
+
               socket
               |> stream_insert(:tasks, {updated_task, completed})
               |> assign(:editing_task_id, nil)
@@ -252,6 +271,8 @@ defmodule HabitlistWeb.TodayLive do
 
     case Checklists.toggle_archived(task, true) do
       {:ok, archived_task} ->
+        broadcast(user.id, :tasks, {:task_archived, archived_task})
+
         socket =
           socket
           |> stream_delete(:tasks, {archived_task, false})
@@ -264,7 +285,68 @@ defmodule HabitlistWeb.TodayLive do
     end
   end
 
+  # PubSub Handlers
+
+  @impl true
+  def handle_info({:task_created, task}, socket) do
+    {:noreply, stream_insert(socket, :tasks, {task, false})}
+  end
+
+  @impl true
+  def handle_info({:task_updated, task}, socket) do
+    today = socket.assigns.today
+    user = socket.assigns.current_scope.user
+    completions = Checklists.get_completions_for_date(user, today)
+    completed = task_completed?(completions, task.id)
+
+    {:noreply, stream_insert(socket, :tasks, {task, completed})}
+  end
+
+  @impl true
+  def handle_info({:task_archived, task}, socket) do
+    {:noreply, stream_delete(socket, :tasks, {task, false})}
+  end
+
+  @impl true
+  def handle_info({:completion_toggled, task_id, completed}, socket) do
+    user = socket.assigns.current_scope.user
+
+    # Fetch fresh task data in case it was also updated
+    case fetch_task(user, task_id) do
+      {:ok, task} ->
+        {:noreply, stream_insert(socket, :tasks, {task, completed})}
+
+      :error ->
+        # Task may have been archived/deleted
+        {:noreply, socket}
+    end
+  end
+
   # Private functions
+
+  @spec subscribe(integer()) :: :ok
+  defp subscribe(user_id) do
+    Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user_id}:tasks")
+    Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user_id}:completions")
+  end
+
+  @spec broadcast(integer(), :tasks | :completions, term()) :: :ok
+  defp broadcast(user_id, channel, message) do
+    Phoenix.PubSub.broadcast_from(
+      Habitlist.PubSub,
+      self(),
+      "user:#{user_id}:#{channel}",
+      message
+    )
+  end
+
+  @spec fetch_task(Habitlist.Accounts.User.t(), Ecto.UUID.t()) ::
+          {:ok, Checklists.Task.t()} | :error
+  defp fetch_task(user, task_id) do
+    {:ok, Checklists.get_task!(user, task_id)}
+  rescue
+    Ecto.NoResultsError -> :error
+  end
 
   @spec task_completed?(map(), Ecto.UUID.t()) :: boolean()
   defp task_completed?(completions, task_id) do

@@ -213,4 +213,110 @@ defmodule HabitlistWeb.TodayLiveTest do
       assert second_pos < third_pos
     end
   end
+
+  describe "pubsub sync" do
+    test "receives task_created broadcast from another session", %{conn: conn, user: user} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Simulate another session creating a task
+      {:ok, task} = Habitlist.Checklists.create_task(user, %{name: "Remote task"})
+
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:tasks",
+        {:task_created, task}
+      )
+
+      # Give the LiveView time to process the message
+      assert_receive_and_render(view)
+
+      assert has_element?(view, "[data-task-name='Remote task']")
+    end
+
+    test "receives task_updated broadcast from another session", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original name"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+      assert has_element?(view, "[data-task-name='Original name']")
+
+      # Simulate another session updating the task
+      {:ok, updated_task} = Habitlist.Checklists.update_task(task, %{name: "Updated remotely"})
+
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:tasks",
+        {:task_updated, updated_task}
+      )
+
+      assert_receive_and_render(view)
+
+      assert has_element?(view, "[data-task-name='Updated remotely']")
+      refute has_element?(view, "[data-task-name='Original name']")
+    end
+
+    test "receives task_archived broadcast from another session", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Task to archive remotely"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+      assert has_element?(view, "#task-#{task.id}")
+
+      # Simulate another session archiving the task
+      {:ok, archived_task} = Habitlist.Checklists.toggle_archived(task, true)
+
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:tasks",
+        {:task_archived, archived_task}
+      )
+
+      assert_receive_and_render(view)
+
+      refute has_element?(view, "#task-#{task.id}")
+    end
+
+    test "receives completion_toggled broadcast from another session", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Simulate another session toggling completion
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:completions",
+        {:completion_toggled, task.id, true}
+      )
+
+      assert_receive_and_render(view)
+
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "does not receive broadcasts from other users", %{conn: conn, user: _user} do
+      other_user = Habitlist.AccountsFixtures.user_fixture()
+      {:ok, other_task} = Habitlist.Checklists.create_task(other_user, %{name: "Other user task"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Broadcast to other user's channel
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{other_user.id}:tasks",
+        {:task_created, other_task}
+      )
+
+      # Give time for any potential (incorrect) message processing
+      Process.sleep(50)
+      render(view)
+
+      refute has_element?(view, "[data-task-name='Other user task']")
+    end
+  end
+
+  # Helper to wait for PubSub message to be processed and re-render
+  defp assert_receive_and_render(view) do
+    # Small delay to allow async message processing
+    Process.sleep(50)
+    render(view)
+  end
 end
