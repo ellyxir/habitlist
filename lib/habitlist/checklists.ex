@@ -108,6 +108,7 @@ defmodule Habitlist.Checklists do
     after_position = if after_task, do: after_task.position, else: nil
 
     new_position = FractionalIndex.midpoint(before_position, after_position)
+
     update_task(task, %{position: new_position})
   end
 
