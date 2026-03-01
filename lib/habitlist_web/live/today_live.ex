@@ -162,8 +162,8 @@ defmodule HabitlistWeb.TodayLive do
 
     case Checklists.toggle_completion(user, task, today, new_completed) do
       {:ok, _completion} ->
-        broadcast(user.id, :completions, {:completion_toggled, task.id, new_completed})
-        {:noreply, stream_insert(socket, :tasks, {task, new_completed})}
+        # Context broadcasts; handle_info will update the stream
+        {:noreply, socket}
 
       {:error, _changeset} ->
         # LWW conflict - refresh actual state from DB
@@ -184,11 +184,9 @@ defmodule HabitlistWeb.TodayLive do
           user = socket.assigns.current_scope.user
 
           case Checklists.create_task(user, %{name: trimmed_name}) do
-            {:ok, task} ->
-              broadcast(user.id, :tasks, {:task_created, task})
-
+            {:ok, _task} ->
+              # Context broadcasts; handle_info will update the stream
               socket
-              |> stream_insert(:tasks, {task, false})
               |> assign(:new_task_form, to_form(%{"name" => ""}, as: :task))
               |> update(:form_reset_counter, &(&1 + 1))
 
@@ -253,19 +251,12 @@ defmodule HabitlistWeb.TodayLive do
 
         trimmed_name ->
           user = socket.assigns.current_scope.user
-          today = socket.assigns.today
           task = Checklists.get_task!(user, task_id)
 
           case Checklists.update_task(task, %{name: trimmed_name}) do
-            {:ok, updated_task} ->
-              completions = Checklists.get_completions_for_date(user, today)
-              completed = task_completed?(completions, task.id)
-
-              broadcast(user.id, :tasks, {:task_updated, updated_task})
-
-              socket
-              |> stream_insert(:tasks, {updated_task, completed})
-              |> assign(:editing_task_id, nil)
+            {:ok, _updated_task} ->
+              # Context broadcasts; handle_info will update the stream
+              assign(socket, :editing_task_id, nil)
 
             {:error, _changeset} ->
               socket
@@ -283,15 +274,9 @@ defmodule HabitlistWeb.TodayLive do
     task = Checklists.get_task!(user, task_id)
 
     case Checklists.toggle_archived(task, true) do
-      {:ok, archived_task} ->
-        broadcast(user.id, :tasks, {:task_archived, archived_task})
-
-        socket =
-          socket
-          |> stream_delete(:tasks, {archived_task, false})
-          |> put_flash(:info, "Task archived")
-
-        {:noreply, socket}
+      {:ok, _archived_task} ->
+        # Context broadcasts; handle_info will update the stream
+        {:noreply, put_flash(socket, :info, "Task archived")}
 
       {:error, _changeset} ->
         {:noreply, put_flash(socket, :error, "Could not archive task")}
@@ -321,6 +306,16 @@ defmodule HabitlistWeb.TodayLive do
   end
 
   @impl true
+  def handle_info({:task_unarchived, task}, socket) do
+    today = socket.assigns.today
+    user = socket.assigns.current_scope.user
+    completions = Checklists.get_completions_for_date(user, today)
+    completed = task_completed?(completions, task.id)
+
+    {:noreply, stream_insert(socket, :tasks, {task, completed})}
+  end
+
+  @impl true
   def handle_info({:completion_toggled, task_id, completed}, socket) do
     user = socket.assigns.current_scope.user
 
@@ -341,16 +336,6 @@ defmodule HabitlistWeb.TodayLive do
   defp subscribe(user_id) do
     Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user_id}:tasks")
     Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user_id}:completions")
-  end
-
-  @spec broadcast(integer(), :tasks | :completions, term()) :: :ok
-  defp broadcast(user_id, channel, message) do
-    Phoenix.PubSub.broadcast_from(
-      Habitlist.PubSub,
-      self(),
-      "user:#{user_id}:#{channel}",
-      message
-    )
   end
 
   @spec fetch_task(Habitlist.Accounts.User.t(), Ecto.UUID.t()) ::

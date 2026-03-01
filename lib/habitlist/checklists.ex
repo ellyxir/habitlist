@@ -49,6 +49,7 @@ defmodule Habitlist.Checklists do
   Creates a task for a user.
 
   Automatically assigns a position at the end of the list.
+  Broadcasts `{:task_created, task}` to the user's tasks channel on success.
   """
   @spec create_task(User.t(), map()) :: {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
   def create_task(%User{} = user, attrs) do
@@ -58,28 +59,36 @@ defmodule Habitlist.Checklists do
     %Task{user_id: user.id}
     |> Task.create_changeset(Map.put(attrs, :position, position))
     |> Repo.insert()
+    |> notify(user.id, :tasks, :task_created)
   end
 
   @doc """
   Updates a task's fields.
 
   Sets per-field LWW timestamps for changed fields.
+  Broadcasts `{:task_updated, task}` to the user's tasks channel on success.
   """
   @spec update_task(Task.t(), map()) :: {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
   def update_task(%Task{} = task, attrs) do
     task
     |> Task.update_changeset(attrs)
     |> Repo.update()
+    |> notify(task.user_id, :tasks, :task_updated)
   end
 
   @doc """
   Archives or unarchives a task.
+
+  Broadcasts `{:task_archived, task}` or `{:task_unarchived, task}` to the user's tasks channel on success.
   """
   @spec toggle_archived(Task.t(), boolean()) :: {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
   def toggle_archived(%Task{} = task, archived) when is_boolean(archived) do
+    event = if archived, do: :task_archived, else: :task_unarchived
+
     task
     |> Task.archive_changeset(archived)
     |> Repo.update()
+    |> notify(task.user_id, :tasks, event)
   end
 
   # --- Completions ---
@@ -105,6 +114,7 @@ defmodule Habitlist.Checklists do
 
   The task must belong to the user (enforced via pattern matching).
   Returns `{:error, changeset}` if the timestamp is older than existing.
+  Broadcasts `{:completion_toggled, task_id, completed}` to the user's completions channel on success.
   """
   @spec toggle_completion(User.t(), Task.t(), Date.t(), boolean(), DateTime.t() | nil) ::
           {:ok, Completion.t()} | {:error, Ecto.Changeset.t()}
@@ -117,18 +127,50 @@ defmodule Habitlist.Checklists do
       ) do
     timestamp = timestamp || DateTime.utc_now(:microsecond)
 
-    case Repo.get_by(Completion, user_id: user_id, task_id: task_id, date: date) do
-      nil ->
-        %Completion{user_id: user_id, task_id: task_id}
-        |> Completion.create_changeset(%{date: date, completed: completed, updated_at: timestamp})
-        |> Repo.insert()
+    result =
+      case Repo.get_by(Completion, user_id: user_id, task_id: task_id, date: date) do
+        nil ->
+          %Completion{user_id: user_id, task_id: task_id}
+          |> Completion.create_changeset(%{
+            date: date,
+            completed: completed,
+            updated_at: timestamp
+          })
+          |> Repo.insert()
 
-      existing ->
-        existing
-        |> Completion.update_changeset(%{completed: completed, updated_at: timestamp})
-        |> Repo.update()
-    end
+        existing ->
+          existing
+          |> Completion.update_changeset(%{completed: completed, updated_at: timestamp})
+          |> Repo.update()
+      end
+
+    notify_completion(result, user_id)
   end
+
+  # --- PubSub notifications ---
+
+  @spec notify({:ok, struct()} | {:error, term()}, integer(), :tasks | :completions, atom()) ::
+          {:ok, struct()} | {:error, term()}
+  defp notify({:ok, record} = result, user_id, channel, event) do
+    Phoenix.PubSub.broadcast(Habitlist.PubSub, "user:#{user_id}:#{channel}", {event, record})
+    result
+  end
+
+  defp notify(error, _user_id, _channel, _event), do: error
+
+  @spec notify_completion({:ok, Completion.t()} | {:error, term()}, integer()) ::
+          {:ok, Completion.t()} | {:error, term()}
+  defp notify_completion({:ok, completion} = result, user_id) do
+    Phoenix.PubSub.broadcast(
+      Habitlist.PubSub,
+      "user:#{user_id}:completions",
+      {:completion_toggled, completion.task_id, completion.completed}
+    )
+
+    result
+  end
+
+  defp notify_completion(error, _user_id), do: error
 
   # --- Position helpers ---
 
