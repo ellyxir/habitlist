@@ -101,9 +101,9 @@ defmodule HabitlistWeb.TodayLiveTest do
       |> form("#new-task-form", task: %{name: "New habit"})
       |> render_submit()
 
-      # Input should be cleared
+      # Input should be cleared (id is dynamic: new-task-input-0, new-task-input-1, etc.)
       assert view
-             |> element("#new-task-input")
+             |> element("[id^='new-task-input']")
              |> render() =~ ~s(value="")
     end
 

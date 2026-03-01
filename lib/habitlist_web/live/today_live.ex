@@ -39,6 +39,7 @@ defmodule HabitlistWeb.TodayLive do
       |> assign(:today, today)
       |> assign(:editing_task_id, nil)
       |> assign(:new_task_form, to_form(%{"name" => ""}, as: :task))
+      |> assign(:form_reset_counter, 0)
       |> stream_configure(:tasks, dom_id: &task_dom_id/1)
       |> stream(:tasks, tasks_with_completions(tasks, completions))
 
@@ -133,7 +134,7 @@ defmodule HabitlistWeb.TodayLive do
         <.form for={@new_task_form} id="new-task-form" phx-submit="add_task" class="flex gap-2">
           <.input
             field={@new_task_form[:name]}
-            id="new-task-input"
+            id={"new-task-input-#{@form_reset_counter}"}
             placeholder="Add a new task..."
             maxlength="255"
             class="input input-bordered flex-1"
@@ -189,6 +190,7 @@ defmodule HabitlistWeb.TodayLive do
               socket
               |> stream_insert(:tasks, {task, false})
               |> assign(:new_task_form, to_form(%{"name" => ""}, as: :task))
+              |> update(:form_reset_counter, &(&1 + 1))
 
             {:error, _changeset} ->
               put_flash(socket, :error, "Could not create task")
