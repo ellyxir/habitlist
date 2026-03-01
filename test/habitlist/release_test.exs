@@ -4,6 +4,9 @@ defmodule Habitlist.ReleaseTest do
   """
   use ExUnit.Case, async: true
 
+  # Ensure module is loaded before checking exports
+  Code.ensure_loaded(Habitlist.Release)
+
   describe "module definition" do
     test "migrate/0 is exported" do
       assert function_exported?(Habitlist.Release, :migrate, 0)
