@@ -92,6 +92,7 @@ defmodule HabitlistWeb.TodayLive do
                   id={"task-#{task.id}-edit-input"}
                   name="task[name]"
                   value={task.name}
+                  maxlength="255"
                   phx-keydown="cancel_edit"
                   phx-key="Escape"
                   class="input input-sm w-full"
@@ -117,6 +118,7 @@ defmodule HabitlistWeb.TodayLive do
               id={"task-#{task.id}-archive"}
               phx-click="archive_task"
               phx-value-task-id={task.id}
+              data-confirm="Archive this task?"
               class={[
                 "btn btn-ghost btn-xs",
                 "opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
@@ -133,6 +135,7 @@ defmodule HabitlistWeb.TodayLive do
             field={@new_task_form[:name]}
             id="new-task-input"
             placeholder="Add a new task..."
+            maxlength="255"
             class="input input-bordered flex-1"
           />
           <button type="submit" class="btn btn-primary">
@@ -156,11 +159,17 @@ defmodule HabitlistWeb.TodayLive do
     current_completed = task_completed?(completions, task.id)
     new_completed = not current_completed
 
-    {:ok, _completion} = Checklists.toggle_completion(user, task, today, new_completed)
+    case Checklists.toggle_completion(user, task, today, new_completed) do
+      {:ok, _completion} ->
+        broadcast(user.id, :completions, {:completion_toggled, task.id, new_completed})
+        {:noreply, stream_insert(socket, :tasks, {task, new_completed})}
 
-    broadcast(user.id, :completions, {:completion_toggled, task.id, new_completed})
-
-    {:noreply, stream_insert(socket, :tasks, {task, new_completed})}
+      {:error, _changeset} ->
+        # LWW conflict - refresh actual state from DB
+        refreshed_completions = Checklists.get_completions_for_date(user, today)
+        actual_completed = task_completed?(refreshed_completions, task.id)
+        {:noreply, stream_insert(socket, :tasks, {task, actual_completed})}
+    end
   end
 
   @impl true
@@ -182,7 +191,7 @@ defmodule HabitlistWeb.TodayLive do
               |> assign(:new_task_form, to_form(%{"name" => ""}, as: :task))
 
             {:error, _changeset} ->
-              socket
+              put_flash(socket, :error, "Could not create task")
           end
       end
 
@@ -200,7 +209,7 @@ defmodule HabitlistWeb.TodayLive do
 
     socket =
       socket
-      |> assign(:editing_task_id, task_id)
+      |> assign(:editing_task_id, task.id)
       |> stream_insert(:tasks, {task, completed})
 
     {:noreply, socket}
@@ -257,7 +266,9 @@ defmodule HabitlistWeb.TodayLive do
               |> assign(:editing_task_id, nil)
 
             {:error, _changeset} ->
-              assign(socket, :editing_task_id, nil)
+              socket
+              |> assign(:editing_task_id, nil)
+              |> put_flash(:error, "Could not update task")
           end
       end
 
@@ -281,7 +292,7 @@ defmodule HabitlistWeb.TodayLive do
         {:noreply, socket}
 
       {:error, _changeset} ->
-        {:noreply, socket}
+        {:noreply, put_flash(socket, :error, "Could not archive task")}
     end
   end
 
