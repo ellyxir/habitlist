@@ -374,5 +374,42 @@ defmodule Habitlist.ChecklistsTest do
                ~r/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
              )
     end
+
+    test "toggle_completion/4 rejects stale timestamp (LWW)", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+      newer_timestamp = ~U[2026-03-01 12:00:00.000000Z]
+      older_timestamp = ~U[2026-03-01 10:00:00.000000Z]
+
+      {:ok, _} = Checklists.toggle_completion(user, task, date, true, newer_timestamp)
+
+      # Attempt update with older timestamp should fail
+      assert {:error, changeset} =
+               Checklists.toggle_completion(user, task, date, false, older_timestamp)
+
+      assert %{updated_at: ["must be newer than existing timestamp"]} = errors_on(changeset)
+    end
+
+    test "toggle_completion/4 accepts equal timestamp", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+      timestamp = ~U[2026-03-01 12:00:00.000000Z]
+
+      {:ok, _} = Checklists.toggle_completion(user, task, date, true, timestamp)
+
+      # Same timestamp should succeed (idempotent)
+      assert {:ok, completion} =
+               Checklists.toggle_completion(user, task, date, false, timestamp)
+
+      assert completion.completed == false
+    end
+
+    test "toggle_completion/4 fails for non-existent task", %{user: user} do
+      fake_task = %Task{id: Ecto.UUID.generate(), user_id: user.id}
+      date = ~D[2026-03-01]
+
+      # SQLite raises Ecto.ConstraintError for foreign key violations
+      assert_raise Ecto.ConstraintError, fn ->
+        Checklists.toggle_completion(user, fake_task, date, true)
+      end
+    end
   end
 end
