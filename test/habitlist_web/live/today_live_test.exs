@@ -313,6 +313,68 @@ defmodule HabitlistWeb.TodayLiveTest do
     end
   end
 
+  describe "pubsub broadcasts" do
+    test "toggling completion broadcasts to other tabs", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:completions")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-checkbox")
+      |> render_click()
+
+      assert_receive {:completion_toggled, task_id, true}
+      assert task_id == task.id
+    end
+
+    test "adding task broadcasts to other tabs", %{conn: conn, user: user} do
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> form("#new-task-form", task: %{name: "Broadcast test"})
+      |> render_submit()
+
+      assert_receive {:task_created, task}
+      assert task.name == "Broadcast test"
+    end
+
+    test "updating task broadcasts to other tabs", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-name")
+      |> render_click()
+
+      view
+      |> form("#task-#{task.id}-edit-form", task: %{name: "Updated"})
+      |> render_submit()
+
+      assert_receive {:task_updated, updated_task}
+      assert updated_task.name == "Updated"
+    end
+
+    test "archiving task broadcasts to other tabs", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "To archive"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-archive")
+      |> render_click()
+
+      assert_receive {:task_archived, archived_task}
+      assert archived_task.id == task.id
+      assert archived_task.archived == true
+    end
+  end
+
   # Helper to wait for PubSub message to be processed and re-render
   defp assert_receive_and_render(view) do
     # Small delay to allow async message processing
