@@ -55,7 +55,7 @@ defmodule HabitlistWeb.TodayLive do
           <span id="today-date">{format_date(@today)}</span>
         </.header>
 
-        <div id="tasks" phx-update="stream" class="space-y-2">
+        <div id="tasks" phx-update="stream" phx-hook="Sortable" class="space-y-2">
           <div id="tasks-empty" class="hidden only:block text-base-content/60 text-center py-8">
             No tasks yet. Add one below.
           </div>
@@ -280,6 +280,28 @@ defmodule HabitlistWeb.TodayLive do
 
       {:error, _changeset} ->
         {:noreply, put_flash(socket, :error, "Could not archive task")}
+    end
+  end
+
+  @impl true
+  def handle_event(
+        "reorder",
+        %{"id" => id, "before_id" => before_id, "after_id" => after_id},
+        socket
+      ) do
+    user = socket.assigns.current_scope.user
+    task = Checklists.get_task!(user, id)
+
+    before_task = if before_id, do: Checklists.get_task!(user, before_id), else: nil
+    after_task = if after_id, do: Checklists.get_task!(user, after_id), else: nil
+
+    case Checklists.reorder_task(task, before_task, after_task) do
+      {:ok, _updated_task} ->
+        # Context broadcasts via update_task; handle_info will update the stream
+        {:noreply, socket}
+
+      {:error, _changeset} ->
+        {:noreply, put_flash(socket, :error, "Could not reorder task")}
     end
   end
 
