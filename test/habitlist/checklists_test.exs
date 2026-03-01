@@ -2,6 +2,7 @@ defmodule Habitlist.ChecklistsTest do
   use Habitlist.DataCase
 
   alias Habitlist.Checklists
+  alias Habitlist.Checklists.Completion
   alias Habitlist.Checklists.Task
 
   import Habitlist.ChecklistsFixtures
@@ -208,6 +209,170 @@ defmodule Habitlist.ChecklistsTest do
 
       assert {:error, changeset} = Checklists.update_task(task, %{visibility: :invalid})
       assert %{visibility: ["is invalid"]} = errors_on(changeset)
+    end
+  end
+
+  describe "completions" do
+    setup do
+      user = Habitlist.AccountsFixtures.user_fixture()
+      task = task_fixture(user, %{name: "Daily task"})
+      %{user: user, task: task}
+    end
+
+    test "get_completions_for_date/2 returns empty map when no completions", %{user: user} do
+      date = ~D[2026-03-01]
+
+      assert Checklists.get_completions_for_date(user, date) == %{}
+    end
+
+    test "get_completions_for_date/2 returns map of task_id to completion", %{
+      user: user,
+      task: task
+    } do
+      date = ~D[2026-03-01]
+      {:ok, completion} = Checklists.toggle_completion(user, task, date, true)
+
+      completions = Checklists.get_completions_for_date(user, date)
+
+      assert map_size(completions) == 1
+      assert completions[task.id].id == completion.id
+      assert completions[task.id].completed == true
+    end
+
+    test "get_completions_for_date/2 only returns completions for given date", %{
+      user: user,
+      task: task
+    } do
+      today = ~D[2026-03-01]
+      yesterday = ~D[2026-02-28]
+
+      {:ok, _} = Checklists.toggle_completion(user, task, today, true)
+      {:ok, _} = Checklists.toggle_completion(user, task, yesterday, true)
+
+      completions = Checklists.get_completions_for_date(user, today)
+
+      assert map_size(completions) == 1
+    end
+
+    test "get_completions_for_date/2 only returns completions for given user", %{
+      user: user,
+      task: task
+    } do
+      other_user = Habitlist.AccountsFixtures.user_fixture()
+      other_task = task_fixture(other_user, %{name: "Other task"})
+      date = ~D[2026-03-01]
+
+      {:ok, _} = Checklists.toggle_completion(user, task, date, true)
+      {:ok, _} = Checklists.toggle_completion(other_user, other_task, date, true)
+
+      completions = Checklists.get_completions_for_date(user, date)
+
+      assert map_size(completions) == 1
+      assert Map.has_key?(completions, task.id)
+    end
+
+    test "toggle_completion/4 creates completion when none exists", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+
+      assert {:ok, %Completion{} = completion} =
+               Checklists.toggle_completion(user, task, date, true)
+
+      assert completion.user_id == user.id
+      assert completion.task_id == task.id
+      assert completion.date == date
+      assert completion.completed == true
+      assert completion.updated_at != nil
+    end
+
+    test "toggle_completion/4 updates existing completion", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+
+      {:ok, completion1} = Checklists.toggle_completion(user, task, date, true)
+      {:ok, completion2} = Checklists.toggle_completion(user, task, date, false)
+
+      # Same record updated
+      assert completion1.id == completion2.id
+      assert completion2.completed == false
+      assert DateTime.compare(completion2.updated_at, completion1.updated_at) in [:gt, :eq]
+    end
+
+    test "toggle_completion/4 can complete and uncomplete repeatedly", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+
+      {:ok, c1} = Checklists.toggle_completion(user, task, date, true)
+      assert c1.completed == true
+
+      {:ok, c2} = Checklists.toggle_completion(user, task, date, false)
+      assert c2.completed == false
+
+      {:ok, c3} = Checklists.toggle_completion(user, task, date, true)
+      assert c3.completed == true
+
+      # All same record
+      assert c1.id == c2.id
+      assert c2.id == c3.id
+    end
+
+    test "toggle_completion/4 handles multiple tasks on same date", %{user: user, task: task1} do
+      task2 = task_fixture(user, %{name: "Second task", position: "z"})
+      date = ~D[2026-03-01]
+
+      {:ok, c1} = Checklists.toggle_completion(user, task1, date, true)
+      {:ok, c2} = Checklists.toggle_completion(user, task2, date, true)
+
+      # Different records
+      assert c1.id != c2.id
+
+      completions = Checklists.get_completions_for_date(user, date)
+      assert map_size(completions) == 2
+    end
+
+    test "toggle_completion/4 handles same task on different dates", %{user: user, task: task} do
+      date1 = ~D[2026-03-01]
+      date2 = ~D[2026-03-02]
+
+      {:ok, c1} = Checklists.toggle_completion(user, task, date1, true)
+      {:ok, c2} = Checklists.toggle_completion(user, task, date2, true)
+
+      # Different records
+      assert c1.id != c2.id
+    end
+
+    test "toggle_completion/4 accepts client-provided timestamp", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+      client_timestamp = ~U[2026-03-01 10:00:00.123456Z]
+
+      {:ok, completion} =
+        Checklists.toggle_completion(user, task, date, true, client_timestamp)
+
+      assert completion.updated_at == client_timestamp
+    end
+
+    test "toggle_completion/4 uses current time when no timestamp provided", %{
+      user: user,
+      task: task
+    } do
+      date = ~D[2026-03-01]
+      before = DateTime.utc_now(:microsecond)
+
+      {:ok, completion} = Checklists.toggle_completion(user, task, date, true)
+
+      after_time = DateTime.utc_now(:microsecond)
+
+      assert DateTime.compare(completion.updated_at, before) in [:gt, :eq]
+      assert DateTime.compare(completion.updated_at, after_time) in [:lt, :eq]
+    end
+
+    test "completions have UUID primary key", %{user: user, task: task} do
+      date = ~D[2026-03-01]
+
+      {:ok, completion} = Checklists.toggle_completion(user, task, date, true)
+
+      # UUID format: 8-4-4-4-12 hex chars
+      assert String.match?(
+               completion.id,
+               ~r/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+             )
     end
   end
 end
