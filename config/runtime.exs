@@ -100,18 +100,21 @@ if config_env() == :prod do
   end
 
   # SMTP mailer configuration (optional - falls back to dev adapter if not set)
-  if System.get_env("SMTP_RELAY") do
+  if smtp_relay = System.get_env("SMTP_RELAY") do
+    ssl_opts = [
+      cacertfile: CAStore.file_path(),
+      verify: :verify_peer,
+      depth: 3,
+      server_name_indication: String.to_charlist(smtp_relay)
+    ]
+
     config :habitlist, Habitlist.Mailer,
       adapter: Swoosh.Adapters.SMTP,
-      relay: System.fetch_env!("SMTP_RELAY"),
+      relay: smtp_relay,
       port: String.to_integer(System.get_env("SMTP_PORT") || "465"),
       ssl: System.get_env("SMTP_SSL", "true") == "true",
-      tls_options: [
-        cacertfile: CAStore.file_path(),
-        verify: :verify_peer,
-        depth: 3,
-        server_name_indication: String.to_charlist(System.fetch_env!("SMTP_RELAY"))
-      ],
+      ssl_options: ssl_opts,
+      tls_options: ssl_opts,
       auth: :always,
       username: System.fetch_env!("SMTP_USERNAME"),
       password: System.fetch_env!("SMTP_PASSWORD")
