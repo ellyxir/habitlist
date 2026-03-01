@@ -1,0 +1,384 @@
+defmodule HabitlistWeb.TodayLiveTest do
+  @moduledoc """
+  Tests for TodayLive - the main daily checklist view.
+  """
+  use HabitlistWeb.ConnCase
+
+  import Phoenix.LiveViewTest
+  import Habitlist.ChecklistsFixtures
+
+  setup :register_and_log_in_user
+
+  describe "mount" do
+    test "displays today's date", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      today = Date.utc_today()
+      formatted = Calendar.strftime(today, "%A, %B %-d")
+
+      assert has_element?(view, "#today-date", formatted)
+    end
+
+    test "redirects unauthenticated users to login", %{conn: conn} do
+      conn = conn |> delete_session(:user_token)
+      {:error, {:redirect, %{to: path}}} = live(conn, ~p"/today")
+      assert path =~ "/users/log-in"
+    end
+
+    test "streams user's active tasks", %{conn: conn, user: user} do
+      task1 = task_fixture(user, %{name: "Morning routine", position: "a"})
+      task2 = task_fixture(user, %{name: "Exercise", position: "b"})
+      _archived = task_fixture(user, %{name: "Archived task", position: "c", archived: true})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      assert has_element?(view, "#task-#{task1.id}")
+      assert has_element?(view, "#task-#{task2.id}")
+      refute has_element?(view, "[data-task-name='Archived task']")
+    end
+
+    test "displays empty state when no tasks", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      assert has_element?(view, "#tasks-empty")
+    end
+  end
+
+  describe "toggle completion" do
+    test "checking a task marks it completed for today", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      view
+      |> element("#task-#{task.id}-checkbox")
+      |> render_click()
+
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "unchecking a task removes completion for today", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+
+      # First, complete the task
+      {:ok, _completion} =
+        Habitlist.Checklists.toggle_completion(
+          user,
+          task,
+          Date.utc_today(),
+          true
+        )
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      view
+      |> element("#task-#{task.id}-checkbox")
+      |> render_click()
+
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+  end
+
+  describe "add task" do
+    test "submitting the new task form creates a task", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> form("#new-task-form", task: %{name: "New habit"})
+      |> render_submit()
+
+      assert has_element?(view, "[data-task-name='New habit']")
+    end
+
+    test "clears the input after adding a task", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> form("#new-task-form", task: %{name: "New habit"})
+      |> render_submit()
+
+      # Input should be cleared (id is dynamic: new-task-input-0, new-task-input-1, etc.)
+      assert view
+             |> element("[id^='new-task-input']")
+             |> render() =~ ~s(value="")
+    end
+
+    test "does not create task with empty name", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> form("#new-task-form", task: %{name: ""})
+      |> render_submit()
+
+      assert has_element?(view, "#tasks-empty")
+    end
+  end
+
+  describe "inline edit" do
+    test "clicking task name shows edit form", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original name"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      refute has_element?(view, "#task-#{task.id}-edit-form")
+
+      view
+      |> element("#task-#{task.id}-name")
+      |> render_click()
+
+      assert has_element?(view, "#task-#{task.id}-edit-form")
+    end
+
+    test "submitting edit form updates task name", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original name"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-name")
+      |> render_click()
+
+      view
+      |> form("#task-#{task.id}-edit-form", task: %{name: "Updated name"})
+      |> render_submit()
+
+      assert has_element?(view, "[data-task-name='Updated name']")
+      refute has_element?(view, "#task-#{task.id}-edit-form")
+    end
+
+    test "pressing escape cancels edit", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original name"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-name")
+      |> render_click()
+
+      view
+      |> element("#task-#{task.id}-edit-input")
+      |> render_keydown(%{"key" => "Escape"})
+
+      refute has_element?(view, "#task-#{task.id}-edit-form")
+      assert has_element?(view, "[data-task-name='Original name']")
+    end
+  end
+
+  describe "archive task" do
+    test "clicking archive button removes task from list", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Task to archive"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      assert has_element?(view, "#task-#{task.id}")
+
+      view
+      |> element("#task-#{task.id}-archive")
+      |> render_click()
+
+      refute has_element?(view, "#task-#{task.id}")
+    end
+
+    test "archiving task shows flash message", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Task to archive"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-archive")
+      |> render_click()
+
+      assert has_element?(view, "[role='alert']", "Task archived")
+    end
+  end
+
+  describe "task ordering" do
+    test "tasks are displayed in position order", %{conn: conn, user: user} do
+      _task3 = task_fixture(user, %{name: "Third", position: "c"})
+      _task1 = task_fixture(user, %{name: "First", position: "a"})
+      _task2 = task_fixture(user, %{name: "Second", position: "b"})
+
+      {:ok, _view, html} = live(conn, ~p"/today")
+
+      # Check the order of tasks in the HTML
+      first_pos = :binary.match(html, "First") |> elem(0)
+      second_pos = :binary.match(html, "Second") |> elem(0)
+      third_pos = :binary.match(html, "Third") |> elem(0)
+
+      assert first_pos < second_pos
+      assert second_pos < third_pos
+    end
+  end
+
+  describe "pubsub sync" do
+    test "receives task_created broadcast from another session", %{conn: conn, user: user} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Simulate another session creating a task
+      {:ok, task} = Habitlist.Checklists.create_task(user, %{name: "Remote task"})
+
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:tasks",
+        {:task_created, task}
+      )
+
+      # Give the LiveView time to process the message
+      assert_receive_and_render(view)
+
+      assert has_element?(view, "[data-task-name='Remote task']")
+    end
+
+    test "receives task_updated broadcast from another session", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original name"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+      assert has_element?(view, "[data-task-name='Original name']")
+
+      # Simulate another session updating the task
+      {:ok, updated_task} = Habitlist.Checklists.update_task(task, %{name: "Updated remotely"})
+
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:tasks",
+        {:task_updated, updated_task}
+      )
+
+      assert_receive_and_render(view)
+
+      assert has_element?(view, "[data-task-name='Updated remotely']")
+      refute has_element?(view, "[data-task-name='Original name']")
+    end
+
+    test "receives task_archived broadcast from another session", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Task to archive remotely"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+      assert has_element?(view, "#task-#{task.id}")
+
+      # Simulate another session archiving the task
+      {:ok, archived_task} = Habitlist.Checklists.toggle_archived(task, true)
+
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:tasks",
+        {:task_archived, archived_task}
+      )
+
+      assert_receive_and_render(view)
+
+      refute has_element?(view, "#task-#{task.id}")
+    end
+
+    test "receives completion_toggled broadcast from another session", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Simulate another session toggling completion
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:completions",
+        {:completion_toggled, task.id, true}
+      )
+
+      assert_receive_and_render(view)
+
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "does not receive broadcasts from other users", %{conn: conn, user: _user} do
+      other_user = Habitlist.AccountsFixtures.user_fixture()
+      {:ok, other_task} = Habitlist.Checklists.create_task(other_user, %{name: "Other user task"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Broadcast to other user's channel
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{other_user.id}:tasks",
+        {:task_created, other_task}
+      )
+
+      # Give time for any potential (incorrect) message processing
+      Process.sleep(50)
+      render(view)
+
+      refute has_element?(view, "[data-task-name='Other user task']")
+    end
+  end
+
+  describe "pubsub broadcasts" do
+    test "toggling completion broadcasts to other tabs", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:completions")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-checkbox")
+      |> render_click()
+
+      assert_receive {:completion_toggled, task_id, true}
+      assert task_id == task.id
+    end
+
+    test "adding task broadcasts to other tabs", %{conn: conn, user: user} do
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> form("#new-task-form", task: %{name: "Broadcast test"})
+      |> render_submit()
+
+      assert_receive {:task_created, task}
+      assert task.name == "Broadcast test"
+    end
+
+    test "updating task broadcasts to other tabs", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-name")
+      |> render_click()
+
+      view
+      |> form("#task-#{task.id}-edit-form", task: %{name: "Updated"})
+      |> render_submit()
+
+      assert_receive {:task_updated, updated_task}
+      assert updated_task.name == "Updated"
+    end
+
+    test "archiving task broadcasts to other tabs", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "To archive"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-archive")
+      |> render_click()
+
+      assert_receive {:task_archived, archived_task}
+      assert archived_task.id == task.id
+      assert archived_task.archived == true
+    end
+  end
+
+  # Helper to wait for PubSub message to be processed and re-render
+  defp assert_receive_and_render(view) do
+    # Small delay to allow async message processing
+    Process.sleep(50)
+    render(view)
+  end
+end

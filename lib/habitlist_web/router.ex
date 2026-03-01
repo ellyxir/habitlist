@@ -65,6 +65,15 @@ defmodule HabitlistWeb.Router do
   scope "/", HabitlistWeb do
     pipe_through [:browser]
 
+    live_session :authenticated,
+      on_mount: [{HabitlistWeb.UserAuth, :ensure_authenticated}] do
+      live "/today", TodayLive
+    end
+  end
+
+  scope "/", HabitlistWeb do
+    pipe_through [:browser]
+
     get "/users/log-in", UserSessionController, :new
     get "/users/log-in/:token", UserSessionController, :confirm
     post "/users/log-in", UserSessionController, :create
