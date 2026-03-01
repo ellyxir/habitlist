@@ -12,7 +12,7 @@ defmodule Habitlist.Accounts.UserNotifier do
     email =
       new()
       |> to(recipient)
-      |> from({"Habitlist", "contact@example.com"})
+      |> from({"Habitlist", Application.get_env(:habitlist, :mailer_from, "noreply@example.com")})
       |> subject(subject)
       |> text_body(body)
 
