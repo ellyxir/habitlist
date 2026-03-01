@@ -17,7 +17,7 @@ defmodule Habitlist.Checklists do
   def list_tasks(%User{} = user) do
     Task
     |> where(user_id: ^user.id, archived: false)
-    |> order_by(:position)
+    |> order_by([:position, :id])
     |> Repo.all()
   end
 
@@ -28,7 +28,7 @@ defmodule Habitlist.Checklists do
   def list_archived_tasks(%User{} = user) do
     Task
     |> where(user_id: ^user.id, archived: true)
-    |> order_by(:position)
+    |> order_by([:position, :id])
     |> Repo.all()
   end
 

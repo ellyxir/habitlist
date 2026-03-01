@@ -23,6 +23,21 @@ defmodule Habitlist.ChecklistsTest do
       assert [%Task{name: "Second"}, %Task{name: "First"}] = tasks
     end
 
+    test "list_tasks/1 uses id as tiebreaker when positions are equal", %{user: user} do
+      # UUIDs that sort in known order: "a..." < "z..."
+      id_first = "aaaa0000-0000-0000-0000-000000000000"
+      id_second = "zzzz0000-0000-0000-0000-000000000000"
+
+      # Insert in reverse order (second first) to prove we're sorting by id
+      _task2 = task_fixture(user, %{id: id_second, name: "Second", position: "n"})
+      _task1 = task_fixture(user, %{id: id_first, name: "First", position: "n"})
+
+      tasks = Checklists.list_tasks(user)
+
+      # Should come back sorted by id: First (aaaa...) before Second (zzzz...)
+      assert [%Task{name: "First"}, %Task{name: "Second"}] = tasks
+    end
+
     test "list_tasks/1 returns empty list for user with no tasks", %{user: user} do
       assert Checklists.list_tasks(user) == []
     end
