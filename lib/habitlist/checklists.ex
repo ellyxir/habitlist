@@ -5,6 +5,7 @@ defmodule Habitlist.Checklists do
   import Ecto.Query
 
   alias Habitlist.Accounts.User
+  alias Habitlist.Checklists.Completion
   alias Habitlist.Checklists.Task
   alias Habitlist.Repo
 
@@ -79,6 +80,54 @@ defmodule Habitlist.Checklists do
     task
     |> Task.archive_changeset(archived)
     |> Repo.update()
+  end
+
+  # --- Completions ---
+
+  @doc """
+  Returns completions for a user on a specific date.
+
+  Returns a map of task_id => completion for easy lookup.
+  """
+  @spec get_completions_for_date(User.t(), Date.t()) :: %{Ecto.UUID.t() => Completion.t()}
+  def get_completions_for_date(%User{} = user, %Date{} = date) do
+    Completion
+    |> where(user_id: ^user.id, date: ^date)
+    |> Repo.all()
+    |> Map.new(&{&1.task_id, &1})
+  end
+
+  @doc """
+  Toggles completion status for a task on a date.
+
+  Uses upsert semantics: creates a new completion if none exists,
+  or updates the existing one. The timestamp is used for LWW merge.
+
+  The task must belong to the user (enforced via pattern matching).
+  Returns `{:error, changeset}` if the timestamp is older than existing.
+  """
+  @spec toggle_completion(User.t(), Task.t(), Date.t(), boolean(), DateTime.t() | nil) ::
+          {:ok, Completion.t()} | {:error, Ecto.Changeset.t()}
+  def toggle_completion(
+        %User{id: user_id},
+        %Task{id: task_id, user_id: user_id},
+        %Date{} = date,
+        completed,
+        timestamp \\ nil
+      ) do
+    timestamp = timestamp || DateTime.utc_now(:microsecond)
+
+    case Repo.get_by(Completion, user_id: user_id, task_id: task_id, date: date) do
+      nil ->
+        %Completion{user_id: user_id, task_id: task_id}
+        |> Completion.create_changeset(%{date: date, completed: completed, updated_at: timestamp})
+        |> Repo.insert()
+
+      existing ->
+        existing
+        |> Completion.update_changeset(%{completed: completed, updated_at: timestamp})
+        |> Repo.update()
+    end
   end
 
   # --- Position helpers ---
