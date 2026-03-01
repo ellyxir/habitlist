@@ -35,3 +35,7 @@ habitlist-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# SQLite databases
+*.db
+*.db-*
+
