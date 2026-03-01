@@ -212,6 +212,44 @@ defmodule HabitlistWeb.TodayLiveTest do
       assert first_pos < second_pos
       assert second_pos < third_pos
     end
+
+    test "reorder event moves task between neighbors", %{conn: conn, user: user} do
+      task1 = task_fixture(user, %{name: "First", position: "g"})
+      task2 = task_fixture(user, %{name: "Second", position: "n"})
+      task3 = task_fixture(user, %{name: "Third", position: "t"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Simulate drag: move task3 between task1 and task2
+      render_hook(view, :reorder, %{
+        "id" => task3.id,
+        "before_id" => task1.id,
+        "after_id" => task2.id
+      })
+
+      # Verify the task was reordered by checking updated position
+      updated_task = Habitlist.Checklists.get_task!(user, task3.id)
+      assert updated_task.position > task1.position
+      assert updated_task.position < task2.position
+    end
+
+    test "reorder event broadcasts task_updated", %{conn: conn, user: user} do
+      task1 = task_fixture(user, %{name: "First", position: "g"})
+      task2 = task_fixture(user, %{name: "Second", position: "t"})
+
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      render_hook(view, :reorder, %{
+        "id" => task2.id,
+        "before_id" => nil,
+        "after_id" => task1.id
+      })
+
+      assert_receive {:task_updated, updated_task}
+      assert updated_task.id == task2.id
+      assert updated_task.position < task1.position
+    end
   end
 
   describe "pubsub sync" do

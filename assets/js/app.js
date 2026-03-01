@@ -24,12 +24,68 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/habitlist"
 import topbar from "../vendor/topbar"
+import Sortable from "../vendor/sortable"
+
+// Extract task ID from DOM element ID (format: "task-{uuid}")
+function getTaskId(el) {
+  if (!el || !el.id) return null
+  const match = el.id.match(/^task-(.+)$/)
+  return match ? match[1] : null
+}
+
+// Sortable hook for drag-and-drop task reordering
+const SortableHook = {
+  mounted() {
+    const container = this.el
+
+    this.sortable = new Sortable(container, {
+      animation: 150,
+      ghostClass: "opacity-50",
+      // Don't drag the empty state message
+      filter: "#tasks-empty",
+      onEnd: (evt) => {
+        const item = evt.item
+        const taskId = getTaskId(item)
+        if (!taskId) return
+
+        // Find neighboring tasks
+        const prevSibling = item.previousElementSibling
+        const nextSibling = item.nextElementSibling
+
+        // Skip the empty state element
+        const beforeId = prevSibling && prevSibling.id !== "tasks-empty"
+          ? getTaskId(prevSibling)
+          : null
+        const afterId = nextSibling && nextSibling.id !== "tasks-empty"
+          ? getTaskId(nextSibling)
+          : null
+
+        this.pushEvent("reorder", {
+          id: taskId,
+          before_id: beforeId,
+          after_id: afterId
+        })
+      }
+    })
+  },
+
+  destroyed() {
+    if (this.sortable) {
+      this.sortable.destroy()
+    }
+  }
+}
+
+const hooks = {
+  ...colocatedHooks,
+  Sortable: SortableHook
+}
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: hooks,
 })
 
 // Show progress bar on live navigation and form submits

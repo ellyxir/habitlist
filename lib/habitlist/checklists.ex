@@ -7,6 +7,7 @@ defmodule Habitlist.Checklists do
   alias Habitlist.Accounts.User
   alias Habitlist.Checklists.Completion
   alias Habitlist.Checklists.Task
+  alias Habitlist.FractionalIndex
   alias Habitlist.Repo
 
   # --- Tasks ---
@@ -89,6 +90,26 @@ defmodule Habitlist.Checklists do
     |> Task.archive_changeset(archived)
     |> Repo.update()
     |> notify(task.user_id, :tasks, event)
+  end
+
+  @doc """
+  Reorders a task by placing it between two other tasks.
+
+  Calculates a new position using fractional indexing based on the positions
+  of the neighboring tasks. Pass `nil` for `before_task` to move to the
+  beginning, or `nil` for `after_task` to move to the end.
+
+  Broadcasts `{:task_updated, task}` to the user's tasks channel on success.
+  """
+  @spec reorder_task(Task.t(), Task.t() | nil, Task.t() | nil) ::
+          {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
+  def reorder_task(%Task{} = task, before_task, after_task) do
+    before_position = if before_task, do: before_task.position, else: nil
+    after_position = if after_task, do: after_task.position, else: nil
+
+    new_position = FractionalIndex.midpoint(before_position, after_position)
+
+    update_task(task, %{position: new_position})
   end
 
   # --- Completions ---
@@ -174,8 +195,7 @@ defmodule Habitlist.Checklists do
 
   # --- Position helpers ---
 
-  @first_position "n"
-
+  @spec next_position(User.t()) :: String.t()
   defp next_position(%User{} = user) do
     last_task =
       Task
@@ -185,8 +205,8 @@ defmodule Habitlist.Checklists do
       |> Repo.one()
 
     case last_task do
-      nil -> @first_position
-      task -> task.position <> "V"
+      nil -> FractionalIndex.midpoint(nil, nil)
+      task -> FractionalIndex.midpoint(task.position, nil)
     end
   end
 end
