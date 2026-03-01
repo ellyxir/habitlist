@@ -92,6 +92,25 @@ defmodule Habitlist.Checklists do
     |> notify(task.user_id, :tasks, event)
   end
 
+  @doc """
+  Reorders a task by placing it between two other tasks.
+
+  Calculates a new position using fractional indexing based on the positions
+  of the neighboring tasks. Pass `nil` for `before_task` to move to the
+  beginning, or `nil` for `after_task` to move to the end.
+
+  Broadcasts `{:task_updated, task}` to the user's tasks channel on success.
+  """
+  @spec reorder_task(Task.t(), Task.t() | nil, Task.t() | nil) ::
+          {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
+  def reorder_task(%Task{} = task, before_task, after_task) do
+    before_position = if before_task, do: before_task.position, else: nil
+    after_position = if after_task, do: after_task.position, else: nil
+
+    new_position = FractionalIndex.midpoint(before_position, after_position)
+    update_task(task, %{position: new_position})
+  end
+
   # --- Completions ---
 
   @doc """

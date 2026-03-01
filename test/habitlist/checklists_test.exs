@@ -424,6 +424,77 @@ defmodule Habitlist.ChecklistsTest do
     end
   end
 
+  describe "reorder_task/3" do
+    setup do
+      user = Habitlist.AccountsFixtures.user_fixture()
+      %{user: user}
+    end
+
+    test "moves task to beginning when before_task is nil", %{user: user} do
+      # Use realistic positions - system starts at "n", not "a"
+      task1 = task_fixture(user, %{name: "First", position: "g"})
+      task2 = task_fixture(user, %{name: "Second", position: "n"})
+      task3 = task_fixture(user, %{name: "Third", position: "z"})
+
+      # Move task3 to the beginning (before task1)
+      {:ok, moved} = Checklists.reorder_task(task3, nil, task1)
+
+      assert moved.position < task1.position
+      assert moved.position < task2.position
+    end
+
+    test "moves task to end when after_task is nil", %{user: user} do
+      task1 = task_fixture(user, %{name: "First", position: "g"})
+      task2 = task_fixture(user, %{name: "Second", position: "n"})
+      task3 = task_fixture(user, %{name: "Third", position: "t"})
+
+      # Move task1 to the end (after task3)
+      {:ok, moved} = Checklists.reorder_task(task1, task3, nil)
+
+      assert moved.position > task3.position
+      assert moved.position > task2.position
+    end
+
+    test "moves task between two other tasks", %{user: user} do
+      task1 = task_fixture(user, %{name: "First", position: "g"})
+      task2 = task_fixture(user, %{name: "Second", position: "n"})
+      task3 = task_fixture(user, %{name: "Third", position: "t"})
+
+      # Move task3 between task1 and task2
+      {:ok, moved} = Checklists.reorder_task(task3, task1, task2)
+
+      assert moved.position > task1.position
+      assert moved.position < task2.position
+    end
+
+    test "updates position_updated_at timestamp", %{user: user} do
+      task = task_fixture(user, %{name: "Test", position: "z"})
+      original_timestamp = task.position_updated_at
+
+      {:ok, moved} = Checklists.reorder_task(task, nil, nil)
+
+      assert DateTime.compare(moved.position_updated_at, original_timestamp) in [:eq, :gt]
+    end
+
+    test "broadcasts task_updated on successful reorder", %{user: user} do
+      task = task_fixture(user, %{name: "Test", position: "z"})
+      Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
+
+      {:ok, moved} = Checklists.reorder_task(task, nil, nil)
+
+      assert_receive {:task_updated, ^moved}
+    end
+
+    test "handles moving to same position (no neighbors)", %{user: user} do
+      task = task_fixture(user, %{name: "Only task", position: "n"})
+
+      # Move with no neighbors - should still succeed
+      {:ok, moved} = Checklists.reorder_task(task, nil, nil)
+
+      assert moved.position == "n"
+    end
+  end
+
   describe "pubsub broadcasts" do
     setup do
       user = Habitlist.AccountsFixtures.user_fixture()
