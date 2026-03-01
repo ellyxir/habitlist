@@ -106,12 +106,5 @@ defmodule Habitlist.ChecklistsTest do
       assert {:ok, unarchived} = Checklists.toggle_archived(task, false)
       assert unarchived.archived == false
     end
-
-    test "delete_task/1 permanently deletes task", %{user: user} do
-      task = task_fixture(user)
-
-      assert {:ok, _} = Checklists.delete_task(task)
-      assert_raise Ecto.NoResultsError, fn -> Checklists.get_task!(user, task.id) end
-    end
   end
 end

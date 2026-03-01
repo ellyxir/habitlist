@@ -80,14 +80,6 @@ defmodule Habitlist.Checklists do
     |> Repo.update()
   end
 
-  @doc """
-  Permanently deletes a task.
-  """
-  @spec delete_task(Task.t()) :: {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
-  def delete_task(%Task{} = task) do
-    Repo.delete(task)
-  end
-
   # --- Position helpers ---
 
   @first_position "n"
