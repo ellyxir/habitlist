@@ -1,7 +1,13 @@
 defmodule HabitlistWeb.PageController do
   use HabitlistWeb, :controller
 
+  import HabitlistWeb.UserAuth, only: [authenticated?: 1]
+
   def home(conn, _params) do
-    render(conn, :home)
+    if authenticated?(conn) do
+      redirect(conn, to: ~p"/today")
+    else
+      render(conn, :home)
+    end
   end
 end
