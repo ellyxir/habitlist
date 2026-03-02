@@ -328,6 +328,17 @@ defmodule HabitlistWeb.TodayLive do
   end
 
   @impl true
+  def handle_info({:tasks_reordered, _task}, socket) do
+    # Reordering requires a full stream reset to reflect new positions
+    user = socket.assigns.current_scope.user
+    today = socket.assigns.today
+    tasks = Checklists.list_tasks(user)
+    completions = Checklists.get_completions_for_date(user, today)
+
+    {:noreply, stream(socket, :tasks, tasks_with_completions(tasks, completions), reset: true)}
+  end
+
+  @impl true
   def handle_info({:task_unarchived, task}, socket) do
     today = socket.assigns.today
     user = socket.assigns.current_scope.user

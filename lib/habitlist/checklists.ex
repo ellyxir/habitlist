@@ -99,7 +99,9 @@ defmodule Habitlist.Checklists do
   of the neighboring tasks. Pass `nil` for `before_task` to move to the
   beginning, or `nil` for `after_task` to move to the end.
 
-  Broadcasts `{:task_updated, task}` to the user's tasks channel on success.
+  Broadcasts `{:tasks_reordered, task}` to the user's tasks channel on success.
+  This is a distinct event from `:task_updated` because reordering requires
+  clients to re-sort their task lists, not just update a single item in place.
   """
   @spec reorder_task(Task.t(), Task.t() | nil, Task.t() | nil) ::
           {:ok, Task.t()} | {:error, Ecto.Changeset.t()}
@@ -109,7 +111,10 @@ defmodule Habitlist.Checklists do
 
     new_position = FractionalIndex.midpoint(before_position, after_position)
 
-    update_task(task, %{position: new_position})
+    task
+    |> Task.update_changeset(%{position: new_position})
+    |> Repo.update()
+    |> notify(task.user_id, :tasks, :tasks_reordered)
   end
 
   # --- Completions ---

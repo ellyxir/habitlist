@@ -233,7 +233,7 @@ defmodule HabitlistWeb.TodayLiveTest do
       assert updated_task.position < task2.position
     end
 
-    test "reorder event broadcasts task_updated", %{conn: conn, user: user} do
+    test "reorder event broadcasts tasks_reordered", %{conn: conn, user: user} do
       task1 = task_fixture(user, %{name: "First", position: "g"})
       task2 = task_fixture(user, %{name: "Second", position: "t"})
 
@@ -246,7 +246,7 @@ defmodule HabitlistWeb.TodayLiveTest do
         "after_id" => task1.id
       })
 
-      assert_receive {:task_updated, updated_task}
+      assert_receive {:tasks_reordered, updated_task}
       assert updated_task.id == task2.id
       assert updated_task.position < task1.position
     end
@@ -328,6 +328,30 @@ defmodule HabitlistWeb.TodayLiveTest do
       assert_receive_and_render(view)
 
       assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "receives tasks_reordered broadcast and re-sorts task list", %{conn: conn, user: user} do
+      # Create tasks in specific order: A, B, C
+      task_a = task_fixture(user, %{name: "Task A", position: "g"})
+      _task_b = task_fixture(user, %{name: "Task B", position: "n"})
+      task_c = task_fixture(user, %{name: "Task C", position: "t"})
+
+      {:ok, view, html} = live(conn, ~p"/today")
+
+      # Verify initial order: A, B, C
+      assert html =~ ~r/Task A.*Task B.*Task C/s
+
+      # Simulate another tab reordering: move C to the beginning (before A)
+      {:ok, _moved_task} = Habitlist.Checklists.reorder_task(task_c, nil, task_a)
+
+      # The reorder broadcasts {:tasks_reordered, moved_task}
+      # The handler should reset the stream with new order
+
+      assert_receive_and_render(view)
+
+      # Verify new order: C, A, B
+      html = render(view)
+      assert html =~ ~r/Task C.*Task A.*Task B/s
     end
 
     test "does not receive broadcasts from other users", %{conn: conn, user: _user} do

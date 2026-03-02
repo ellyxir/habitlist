@@ -476,13 +476,13 @@ defmodule Habitlist.ChecklistsTest do
       assert DateTime.compare(moved.position_updated_at, original_timestamp) in [:eq, :gt]
     end
 
-    test "broadcasts task_updated on successful reorder", %{user: user} do
+    test "broadcasts tasks_reordered on successful reorder", %{user: user} do
       task = task_fixture(user, %{name: "Test", position: "z"})
       Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:tasks")
 
       {:ok, moved} = Checklists.reorder_task(task, nil, nil)
 
-      assert_receive {:task_updated, ^moved}
+      assert_receive {:tasks_reordered, ^moved}
     end
 
     test "handles moving to same position (no neighbors)", %{user: user} do
