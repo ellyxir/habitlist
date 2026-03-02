@@ -4,7 +4,7 @@ defmodule HabitlistWeb.PageControllerTest do
   describe "GET / (unauthenticated)" do
     test "shows landing page", %{conn: conn} do
       conn = get(conn, ~p"/")
-      assert html_response(conn, 200) =~ "Peace of mind from prototype to production"
+      assert html_response(conn, 200) =~ "A simple daily checklist to track your habits"
     end
   end
 
