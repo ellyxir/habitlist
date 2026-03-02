@@ -41,6 +41,8 @@ const SortableHook = {
     this.sortable = new Sortable(container, {
       animation: 150,
       ghostClass: "opacity-50",
+      // Use drag handle to prevent accidental reorder on mobile
+      handle: ".drag-handle",
       // Don't drag the empty state message
       filter: "#tasks-empty",
       onEnd: (evt) => {

@@ -196,6 +196,16 @@ defmodule HabitlistWeb.TodayLiveTest do
     end
   end
 
+  describe "drag handle" do
+    test "each task has a drag handle element", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Draggable task"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      assert has_element?(view, "#task-#{task.id} .drag-handle")
+    end
+  end
+
   describe "task ordering" do
     test "tasks are displayed in position order", %{conn: conn, user: user} do
       _task3 = task_fixture(user, %{name: "Third", position: "c"})
