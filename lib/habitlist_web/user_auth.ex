@@ -225,7 +225,7 @@ defmodule HabitlistWeb.UserAuth do
   Plug for routes that require the user to not be authenticated.
   """
   def redirect_if_user_is_authenticated(conn, _opts) do
-    if conn.assigns.current_scope do
+    if authenticated?(conn) do
       conn
       |> redirect(to: signed_in_path(conn))
       |> halt()
@@ -234,13 +234,21 @@ defmodule HabitlistWeb.UserAuth do
     end
   end
 
-  defp signed_in_path(_conn), do: ~p"/"
+  defp signed_in_path(_conn), do: ~p"/today"
+
+  @doc """
+  Returns true if the user is authenticated.
+  """
+  @spec authenticated?(Plug.Conn.t()) :: boolean()
+  def authenticated?(conn) do
+    conn.assigns[:current_scope] != nil
+  end
 
   @doc """
   Plug for routes that require the user to be authenticated.
   """
   def require_authenticated_user(conn, _opts) do
-    if conn.assigns.current_scope && conn.assigns.current_scope.user do
+    if authenticated?(conn) do
       conn
     else
       conn
