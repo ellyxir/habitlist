@@ -116,6 +116,25 @@ defmodule HabitlistWeb.TodayLiveTest do
 
       assert has_element?(view, "#tasks-empty")
     end
+
+    test "input has phx-mounted focus after adding a task", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Input starts with counter 0 and has phx-mounted
+      assert has_element?(view, "#new-task-input-0")
+      html_before = view |> element("#new-task-input-0") |> render()
+      assert html_before =~ "phx-mounted"
+
+      view
+      |> form("#new-task-form", task: %{name: "Test task"})
+      |> render_submit()
+
+      # After submission, counter increments to 1 - new element triggers phx-mounted
+      refute has_element?(view, "#new-task-input-0")
+      assert has_element?(view, "#new-task-input-1")
+      html_after = view |> element("#new-task-input-1") |> render()
+      assert html_after =~ "phx-mounted"
+    end
   end
 
   describe "inline edit" do
