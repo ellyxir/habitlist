@@ -19,6 +19,14 @@ defmodule HabitlistWeb.TodayLiveTest do
       assert has_element?(view, "#today-date", formatted)
     end
 
+    test "does not display phoenix framework links", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/today")
+
+      refute html =~ "phoenixframework.org"
+      refute html =~ "github.com/phoenixframework"
+      refute html =~ "hexdocs.pm/phoenix"
+    end
+
     test "redirects unauthenticated users to login", %{conn: conn} do
       conn = conn |> delete_session(:user_token)
       {:error, {:redirect, %{to: path}}} = live(conn, ~p"/today")
