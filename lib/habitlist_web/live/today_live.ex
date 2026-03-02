@@ -71,6 +71,13 @@ defmodule HabitlistWeb.TodayLive do
               "group"
             ]}
           >
+            <span
+              class="drag-handle cursor-grab active:cursor-grabbing touch-none text-base-content/40 hover:text-base-content/70"
+              aria-label="Drag to reorder"
+            >
+              <.icon name="hero-bars-2" class="size-5" />
+            </span>
+
             <input
               type="checkbox"
               id={"task-#{task.id}-checkbox"}
