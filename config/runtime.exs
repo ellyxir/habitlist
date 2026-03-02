@@ -100,21 +100,21 @@ if config_env() == :prod do
   end
 
   # SMTP mailer configuration (optional - falls back to dev adapter if not set)
+  # Uses port 587 with STARTTLS (not port 465 implicit SSL) because gen_smtp
+  # only respects tls_options for STARTTLS, not for ssl: true connections.
   if smtp_relay = System.get_env("SMTP_RELAY") do
-    ssl_opts = [
-      cacertfile: CAStore.file_path(),
-      verify: :verify_peer,
-      depth: 3,
-      server_name_indication: String.to_charlist(smtp_relay)
-    ]
-
     config :habitlist, Habitlist.Mailer,
       adapter: Swoosh.Adapters.SMTP,
       relay: smtp_relay,
-      port: String.to_integer(System.get_env("SMTP_PORT") || "465"),
-      ssl: System.get_env("SMTP_SSL", "true") == "true",
-      ssl_options: ssl_opts,
-      tls_options: ssl_opts,
+      port: String.to_integer(System.get_env("SMTP_PORT") || "587"),
+      ssl: false,
+      tls: :always,
+      tls_options: [
+        cacertfile: CAStore.file_path(),
+        verify: :verify_peer,
+        depth: 3,
+        server_name_indication: String.to_charlist(smtp_relay)
+      ],
       auth: :always,
       username: System.fetch_env!("SMTP_USERNAME"),
       password: System.fetch_env!("SMTP_PASSWORD")

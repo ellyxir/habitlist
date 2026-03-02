@@ -65,8 +65,7 @@ Set these environment variables:
 | `PHX_HOST` | Yes | Production hostname (e.g., `habitlist.example.com`) |
 | `PORT` | No | HTTP port (default: 4000) |
 | `SMTP_RELAY` | No | SMTP server hostname |
-| `SMTP_PORT` | No | SMTP port (default: 465) |
-| `SMTP_SSL` | No | Use SSL (default: true) |
+| `SMTP_PORT` | No | SMTP port (default: 587, uses STARTTLS) |
 | `SMTP_USERNAME` | If SMTP | SMTP username |
 | `SMTP_PASSWORD` | If SMTP | SMTP password |
 | `MAILER_FROM` | No | Email "from" address (default: noreply@example.com) |
