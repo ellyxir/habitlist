@@ -145,6 +145,7 @@ defmodule HabitlistWeb.TodayLive do
             placeholder="Add a new task..."
             maxlength="255"
             class="input input-bordered flex-1"
+            phx-mounted={JS.focus()}
           />
           <button type="submit" class="btn btn-primary">
             <.icon name="hero-plus" class="size-4" /> Add
