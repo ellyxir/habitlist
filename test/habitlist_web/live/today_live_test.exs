@@ -480,4 +480,50 @@ defmodule HabitlistWeb.TodayLiveTest do
     Process.sleep(50)
     render(view)
   end
+
+  describe "auto date refresh" do
+    test "refreshes date and completions when day changes via timer", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      today = Date.utc_today()
+      tomorrow = Date.add(today, 1)
+
+      # Complete the task for today
+      {:ok, _completion} = Habitlist.Checklists.toggle_completion(user, task, today, true)
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      # Verify task shows as completed for today
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+      assert has_element?(view, "#today-date", Calendar.strftime(today, "%A, %B %-d"))
+
+      # Send the check_date message with a simulated new date
+      send(view.pid, {:check_date, tomorrow})
+      render(view)
+
+      # Date should be updated
+      assert has_element?(view, "#today-date", Calendar.strftime(tomorrow, "%A, %B %-d"))
+
+      # Task should show as not completed (no completion for tomorrow)
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "does not refresh when date has not changed", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      today = Date.utc_today()
+
+      # Complete the task for today
+      {:ok, _completion} = Habitlist.Checklists.toggle_completion(user, task, today, true)
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Send check_date with same date
+      send(view.pid, {:check_date, today})
+      render(view)
+
+      # Should still show as completed (no unnecessary refresh)
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+  end
 end

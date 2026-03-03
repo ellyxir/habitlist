@@ -8,6 +8,12 @@ defmodule HabitlistWeb.TodayLive do
   Task items are streamed as `{task, completed}` tuples where `completed`
   is a boolean indicating the completion status for today's date.
 
+  ## Auto Date Refresh
+
+  The view automatically switches to the next day when a timer fires at
+  midnight UTC. The timer is scheduled on mount and reschedules itself
+  after each check.
+
   ## PubSub
 
   Subscribes to user-scoped topics for real-time sync across tabs/devices:
@@ -29,6 +35,7 @@ defmodule HabitlistWeb.TodayLive do
 
     if connected?(socket) do
       subscribe(user.id)
+      schedule_midnight_check()
     end
 
     tasks = Checklists.list_tasks(user)
@@ -371,12 +378,38 @@ defmodule HabitlistWeb.TodayLive do
     end
   end
 
+  @impl true
+  def handle_info(:check_date, socket) do
+    new_date = Date.utc_today()
+    # Reschedule for the next midnight
+    schedule_midnight_check()
+    {:noreply, maybe_refresh_date(socket, new_date)}
+  end
+
+  # For testing: allow passing a specific date
+  @impl true
+  def handle_info({:check_date, %Date{} = new_date}, socket) do
+    {:noreply, maybe_refresh_date(socket, new_date)}
+  end
+
   # Private functions
 
   @spec subscribe(integer()) :: :ok
   defp subscribe(user_id) do
     Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user_id}:tasks")
     Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user_id}:completions")
+  end
+
+  @spec schedule_midnight_check() :: reference()
+  defp schedule_midnight_check do
+    Process.send_after(self(), :check_date, ms_until_midnight())
+  end
+
+  @spec ms_until_midnight() :: non_neg_integer()
+  defp ms_until_midnight do
+    now = DateTime.utc_now()
+    midnight = DateTime.new!(Date.add(DateTime.to_date(now), 1), ~T[00:00:00], "Etc/UTC")
+    DateTime.diff(midnight, now, :millisecond)
   end
 
   @spec fetch_task(Habitlist.Accounts.User.t(), Ecto.UUID.t()) ::
@@ -410,5 +443,18 @@ defmodule HabitlistWeb.TodayLive do
   @spec task_dom_id(task_with_completion()) :: String.t()
   defp task_dom_id({task, _completed}) do
     "task-#{task.id}"
+  end
+
+  @spec maybe_refresh_date(Phoenix.LiveView.Socket.t(), Date.t()) :: Phoenix.LiveView.Socket.t()
+  defp maybe_refresh_date(%{assigns: %{today: date}} = socket, date), do: socket
+
+  defp maybe_refresh_date(socket, %Date{} = new_date) do
+    user = socket.assigns.current_scope.user
+    tasks = Checklists.list_tasks(user)
+    completions = Checklists.get_completions_for_date(user, new_date)
+
+    socket
+    |> assign(:today, new_date)
+    |> stream(:tasks, tasks_with_completions(tasks, completions), reset: true)
   end
 end
