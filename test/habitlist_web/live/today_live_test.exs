@@ -193,6 +193,25 @@ defmodule HabitlistWeb.TodayLiveTest do
       refute has_element?(view, "#task-#{task.id}-edit-form")
       assert has_element?(view, "[data-task-name='Original name']")
     end
+
+    test "blur cancels edit", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Original name"})
+
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#task-#{task.id}-name")
+      |> render_click()
+
+      assert has_element?(view, "#task-#{task.id}-edit-form")
+
+      view
+      |> element("#task-#{task.id}-edit-input")
+      |> render_blur()
+
+      refute has_element?(view, "#task-#{task.id}-edit-form")
+      assert has_element?(view, "[data-task-name='Original name']")
+    end
   end
 
   describe "archive task" do

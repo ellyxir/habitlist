@@ -161,6 +161,7 @@ defmodule HabitlistWeb.TodayLive do
                   maxlength="255"
                   phx-keydown="cancel_edit"
                   phx-key="Escape"
+                  phx-blur="cancel_edit"
                   class="input input-sm w-full"
                   autofocus
                   phx-mounted={JS.focus()}
@@ -299,7 +300,14 @@ defmodule HabitlistWeb.TodayLive do
   end
 
   @impl true
-  def handle_event("cancel_edit", %{"key" => "Escape"}, socket) do
+  def handle_event("cancel_edit", %{"key" => key}, socket) when key != "Escape" do
+    # Ignore other key events (only Escape should cancel)
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("cancel_edit", _params, socket) do
+    # Handles both Escape key and blur events
     socket =
       case socket.assigns.editing_task_id do
         nil ->
@@ -317,11 +325,6 @@ defmodule HabitlistWeb.TodayLive do
           |> stream_insert(:tasks, {task, completed})
       end
 
-    {:noreply, socket}
-  end
-
-  @impl true
-  def handle_event("cancel_edit", _params, socket) do
     {:noreply, socket}
   end
 
