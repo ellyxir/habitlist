@@ -4,7 +4,7 @@ defmodule Habitlist.MixProject do
   def project do
     [
       app: :habitlist,
-      version: "0.4.2",
+      version: "0.4.3",
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -12,7 +12,34 @@ defmodule Habitlist.MixProject do
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
-      dialyzer: [plt_add_apps: [:mix, :ex_unit]]
+      dialyzer: [plt_add_apps: [:mix, :ex_unit]],
+      test_coverage: [
+        threshold: 90,
+        ignore_modules: [
+          # Release tasks - run in production only
+          Habitlist.Release,
+          # HTML template modules - just embed templates
+          HabitlistWeb.PageHTML,
+          HabitlistWeb.UserRegistrationHTML,
+          HabitlistWeb.UserSettingsHTML,
+          HabitlistWeb.UserSessionHTML,
+          HabitlistWeb.ErrorHTML,
+          # Infrastructure modules
+          Habitlist.Repo,
+          Habitlist.Application,
+          Habitlist.Mailer,
+          HabitlistWeb.Telemetry,
+          HabitlistWeb.Endpoint,
+          HabitlistWeb.Gettext,
+          # UI component library - Phoenix generated
+          HabitlistWeb.CoreComponents,
+          # Test fixtures and support
+          Habitlist.AccountsFixtures,
+          Habitlist.ChecklistsFixtures,
+          Habitlist.DataCase,
+          HabitlistWeb.ConnCase
+        ]
+      ]
     ]
   end
 
