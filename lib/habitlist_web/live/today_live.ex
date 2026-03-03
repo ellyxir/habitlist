@@ -88,7 +88,7 @@ defmodule HabitlistWeb.TodayLive do
             >
               <.icon name="hero-chevron-left" class="size-5" />
             </button>
-            <span id="viewing-date" class="min-w-48 text-center">
+            <span id="viewing-date" class="min-w-32 sm:min-w-48 text-center">
               {format_date(@viewing_date)}
             </span>
             <button
