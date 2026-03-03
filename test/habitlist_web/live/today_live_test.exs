@@ -651,5 +651,31 @@ defmodule HabitlistWeb.TodayLiveTest do
       # Should still show as completed (no unnecessary refresh)
       assert has_element?(view, "#task-#{task.id}[data-completed='true']")
     end
+
+    test "midnight rollover keeps user on past date when viewing history", %{
+      conn: conn,
+      user: user
+    } do
+      yesterday = Date.add(Date.utc_today(), -1)
+      tomorrow = Date.add(Date.utc_today(), 1)
+      task = task_fixture(user, %{name: "Test task"})
+
+      # Complete the task for yesterday
+      {:ok, _completion} = Habitlist.Checklists.toggle_completion(user, task, yesterday, true)
+
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+
+      # Verify viewing yesterday with completion
+      assert has_element?(view, "#viewing-date", Calendar.strftime(yesterday, "%A, %B %-d"))
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Simulate midnight rollover - real today becomes tomorrow
+      send(view.pid, {:check_date, tomorrow})
+      render(view)
+
+      # Should still be viewing yesterday, not auto-navigate to tomorrow
+      assert has_element?(view, "#viewing-date", Calendar.strftime(yesterday, "%A, %B %-d"))
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
   end
 end

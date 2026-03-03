@@ -2,17 +2,25 @@ defmodule HabitlistWeb.TodayLive do
   @moduledoc """
   LiveView for the main daily checklist page.
 
-  Displays today's tasks with completion checkboxes, inline editing,
-  and the ability to add/archive tasks.
+  Displays tasks with completion checkboxes for the currently viewed date
+  (defaulting to today). Users can navigate between dates using prev/next
+  arrows and a "Today" button to return to the current date.
 
   Task items are streamed as `{task, completed}` tuples where `completed`
-  is a boolean indicating the completion status for today's date.
+  is a boolean indicating the completion status for the viewed date.
+
+  ## Date Navigation
+
+  - The URL `/today` shows the current date
+  - The URL `/today/2026-03-01` shows a specific date
+  - Navigation arrows move forward/backward one day
+  - The "Today" button appears when viewing a non-current date
 
   ## Auto Date Refresh
 
-  The view automatically switches to the next day when a timer fires at
-  midnight UTC. The timer is scheduled on mount and reschedules itself
-  after each check.
+  At midnight UTC, if the user is viewing "today", the view automatically
+  switches to the new day. If viewing a specific past/future date, the user
+  stays on that date.
 
   ## PubSub
 
