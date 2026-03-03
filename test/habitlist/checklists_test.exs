@@ -553,14 +553,16 @@ defmodule Habitlist.ChecklistsTest do
       assert_receive {:task_unarchived, ^unarchived_task}
     end
 
-    test "toggle_completion/4 broadcasts completion_toggled to completions channel", %{user: user} do
+    test "toggle_completion/4 broadcasts completion_toggled with date to completions channel", %{
+      user: user
+    } do
       task = task_fixture(user)
       date = ~D[2026-03-01]
       Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:completions")
 
       {:ok, _completion} = Checklists.toggle_completion(user, task, date, true)
 
-      assert_receive {:completion_toggled, task_id, true}
+      assert_receive {:completion_toggled, task_id, ^date, true}
       assert task_id == task.id
     end
 
@@ -577,7 +579,7 @@ defmodule Habitlist.ChecklistsTest do
       {:error, _changeset} =
         Checklists.toggle_completion(user, task, date, false, older_timestamp)
 
-      refute_receive {:completion_toggled, _, _}
+      refute_receive {:completion_toggled, _, _, _}
     end
   end
 end

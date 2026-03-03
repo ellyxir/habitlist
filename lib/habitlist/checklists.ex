@@ -140,7 +140,7 @@ defmodule Habitlist.Checklists do
 
   The task must belong to the user (enforced via pattern matching).
   Returns `{:error, changeset}` if the timestamp is older than existing.
-  Broadcasts `{:completion_toggled, task_id, completed}` to the user's completions channel on success.
+  Broadcasts `{:completion_toggled, task_id, date, completed}` to the user's completions channel on success.
   """
   @spec toggle_completion(User.t(), Task.t(), Date.t(), boolean(), DateTime.t() | nil) ::
           {:ok, Completion.t()} | {:error, Ecto.Changeset.t()}
@@ -190,7 +190,7 @@ defmodule Habitlist.Checklists do
     Phoenix.PubSub.broadcast(
       Habitlist.PubSub,
       "user:#{user_id}:completions",
-      {:completion_toggled, completion.task_id, completion.completed}
+      {:completion_toggled, completion.task_id, completion.date, completion.completed}
     )
 
     result

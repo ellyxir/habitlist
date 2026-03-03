@@ -432,17 +432,22 @@ defmodule HabitlistWeb.TodayLive do
   end
 
   @impl true
-  def handle_info({:completion_toggled, task_id, completed}, socket) do
-    user = socket.assigns.current_scope.user
+  def handle_info({:completion_toggled, task_id, date, completed}, socket) do
+    # Only update if the completion is for the date we're currently viewing
+    if date == socket.assigns.viewing_date do
+      user = socket.assigns.current_scope.user
 
-    # Fetch fresh task data in case it was also updated
-    case fetch_task(user, task_id) do
-      {:ok, task} ->
-        {:noreply, stream_insert(socket, :tasks, {task, completed})}
+      # Fetch fresh task data in case it was also updated
+      case fetch_task(user, task_id) do
+        {:ok, task} ->
+          {:noreply, stream_insert(socket, :tasks, {task, completed})}
 
-      :error ->
-        # Task may have been archived/deleted
-        {:noreply, socket}
+        :error ->
+          # Task may have been archived/deleted
+          {:noreply, socket}
+      end
+    else
+      {:noreply, socket}
     end
   end
 

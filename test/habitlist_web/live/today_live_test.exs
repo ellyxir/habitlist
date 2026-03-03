@@ -351,15 +351,16 @@ defmodule HabitlistWeb.TodayLiveTest do
 
     test "receives completion_toggled broadcast from another session", %{conn: conn, user: user} do
       task = task_fixture(user, %{name: "Test task"})
+      today = Date.utc_today()
 
       {:ok, view, _html} = live(conn, ~p"/today")
       refute has_element?(view, "#task-#{task.id}[data-completed='true']")
 
-      # Simulate another session toggling completion
+      # Simulate another session toggling completion for today
       Phoenix.PubSub.broadcast(
         Habitlist.PubSub,
         "user:#{user.id}:completions",
-        {:completion_toggled, task.id, true}
+        {:completion_toggled, task.id, today, true}
       )
 
       assert_receive_and_render(view)
@@ -410,11 +411,46 @@ defmodule HabitlistWeb.TodayLiveTest do
 
       refute has_element?(view, "[data-task-name='Other user task']")
     end
+
+    test "ignores completion_toggled broadcast for different date", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      yesterday = Date.add(Date.utc_today(), -1)
+      today = Date.utc_today()
+
+      # View today - task should NOT be completed
+      {:ok, view, _html} = live(conn, ~p"/today")
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Simulate broadcast with date (new format) - should be ignored for different date
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:completions",
+        {:completion_toggled, task.id, yesterday, true}
+      )
+
+      assert_receive_and_render(view)
+
+      # Should NOT show as completed because we're viewing today, not yesterday
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Simulate broadcast with date (new format) for today - SHOULD update
+      Phoenix.PubSub.broadcast(
+        Habitlist.PubSub,
+        "user:#{user.id}:completions",
+        {:completion_toggled, task.id, today, true}
+      )
+
+      assert_receive_and_render(view)
+
+      # NOW it should show as completed because the date matches
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
   end
 
   describe "pubsub broadcasts" do
     test "toggling completion broadcasts to other tabs", %{conn: conn, user: user} do
       task = task_fixture(user, %{name: "Test task"})
+      today = Date.utc_today()
       Phoenix.PubSub.subscribe(Habitlist.PubSub, "user:#{user.id}:completions")
 
       {:ok, view, _html} = live(conn, ~p"/today")
@@ -423,7 +459,7 @@ defmodule HabitlistWeb.TodayLiveTest do
       |> element("#task-#{task.id}-checkbox")
       |> render_click()
 
-      assert_receive {:completion_toggled, task_id, true}
+      assert_receive {:completion_toggled, task_id, ^today, true}
       assert task_id == task.id
     end
 
