@@ -68,6 +68,7 @@ defmodule HabitlistWeb.Router do
     live_session :authenticated,
       on_mount: [{HabitlistWeb.UserAuth, :ensure_authenticated}] do
       live "/today", TodayLive
+      live "/today/:date", TodayLive
     end
   end
 
