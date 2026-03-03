@@ -2,17 +2,25 @@ defmodule HabitlistWeb.TodayLive do
   @moduledoc """
   LiveView for the main daily checklist page.
 
-  Displays today's tasks with completion checkboxes, inline editing,
-  and the ability to add/archive tasks.
+  Displays tasks with completion checkboxes for the currently viewed date
+  (defaulting to today). Users can navigate between dates using prev/next
+  arrows and a "Today" button to return to the current date.
 
   Task items are streamed as `{task, completed}` tuples where `completed`
-  is a boolean indicating the completion status for today's date.
+  is a boolean indicating the completion status for the viewed date.
+
+  ## Date Navigation
+
+  - The URL `/today` shows the current date
+  - The URL `/today/2026-03-01` shows a specific date
+  - Navigation arrows move forward/backward one day
+  - The "Today" button appears when viewing a non-current date
 
   ## Auto Date Refresh
 
-  The view automatically switches to the next day when a timer fires at
-  midnight UTC. The timer is scheduled on mount and reschedules itself
-  after each check.
+  At midnight UTC, if the user is viewing "today", the view automatically
+  switches to the new day. If viewing a specific past/future date, the user
+  stays on that date.
 
   ## PubSub
 
@@ -30,27 +38,38 @@ defmodule HabitlistWeb.TodayLive do
   @impl true
   @spec mount(map(), map(), Phoenix.LiveView.Socket.t()) :: {:ok, Phoenix.LiveView.Socket.t()}
   def mount(_params, _session, socket) do
-    user = socket.assigns.current_scope.user
-    today = Date.utc_today()
-
     if connected?(socket) do
-      subscribe(user.id)
+      subscribe(socket.assigns.current_scope.user.id)
       schedule_midnight_check()
     end
 
-    tasks = Checklists.list_tasks(user)
-    completions = Checklists.get_completions_for_date(user, today)
-
     socket =
       socket
-      |> assign(:today, today)
+      |> assign(:today, Date.utc_today())
+      |> assign(:viewing_date, Date.utc_today())
       |> assign(:editing_task_id, nil)
       |> assign(:new_task_form, to_form(%{"name" => ""}, as: :task))
       |> assign(:form_reset_counter, 0)
       |> stream_configure(:tasks, dom_id: &task_dom_id/1)
-      |> stream(:tasks, tasks_with_completions(tasks, completions))
 
     {:ok, socket}
+  end
+
+  @impl true
+  @spec handle_params(map(), String.t(), Phoenix.LiveView.Socket.t()) ::
+          {:noreply, Phoenix.LiveView.Socket.t()}
+  def handle_params(%{"date" => date_string}, _uri, socket) do
+    case Date.from_iso8601(date_string) do
+      {:ok, date} ->
+        {:noreply, load_date(socket, date)}
+
+      {:error, _} ->
+        {:noreply, push_patch(socket, to: ~p"/today")}
+    end
+  end
+
+  def handle_params(_params, _uri, socket) do
+    {:noreply, load_date(socket, Date.utc_today())}
   end
 
   @impl true
@@ -59,7 +78,39 @@ defmodule HabitlistWeb.TodayLive do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="space-y-6">
         <.header>
-          <span id="today-date">{format_date(@today)}</span>
+          <div class="flex items-center gap-2">
+            <button
+              id="date-nav-prev"
+              phx-click="navigate"
+              phx-value-direction="prev"
+              class="btn btn-ghost btn-sm"
+              aria-label="Previous day"
+            >
+              <.icon name="hero-chevron-left" class="size-5" />
+            </button>
+            <span id="viewing-date" class="min-w-48 text-center">
+              {format_date(@viewing_date)}
+            </span>
+            <button
+              id="date-nav-next"
+              phx-click="navigate"
+              phx-value-direction="next"
+              class="btn btn-ghost btn-sm"
+              aria-label="Next day"
+            >
+              <.icon name="hero-chevron-right" class="size-5" />
+            </button>
+          </div>
+          <:actions>
+            <button
+              :if={@viewing_date != @today}
+              id="goto-today-btn"
+              phx-click="goto_today"
+              class="btn btn-outline btn-sm"
+            >
+              Today
+            </button>
+          </:actions>
         </.header>
 
         <div id="tasks" phx-update="stream" phx-hook="Sortable" class="space-y-2">
@@ -166,23 +217,40 @@ defmodule HabitlistWeb.TodayLive do
   # Event Handlers
 
   @impl true
+  def handle_event("navigate", %{"direction" => "prev"}, socket) do
+    new_date = Date.add(socket.assigns.viewing_date, -1)
+    {:noreply, push_patch(socket, to: "/today/#{Date.to_iso8601(new_date)}")}
+  end
+
+  @impl true
+  def handle_event("navigate", %{"direction" => "next"}, socket) do
+    new_date = Date.add(socket.assigns.viewing_date, 1)
+    {:noreply, push_patch(socket, to: "/today/#{Date.to_iso8601(new_date)}")}
+  end
+
+  @impl true
+  def handle_event("goto_today", _params, socket) do
+    {:noreply, push_patch(socket, to: ~p"/today")}
+  end
+
+  @impl true
   def handle_event("toggle_completion", %{"task-id" => task_id}, socket) do
     user = socket.assigns.current_scope.user
-    today = socket.assigns.today
+    viewing_date = socket.assigns.viewing_date
 
     task = Checklists.get_task!(user, task_id)
-    completions = Checklists.get_completions_for_date(user, today)
+    completions = Checklists.get_completions_for_date(user, viewing_date)
     current_completed = task_completed?(completions, task.id)
     new_completed = not current_completed
 
-    case Checklists.toggle_completion(user, task, today, new_completed) do
+    case Checklists.toggle_completion(user, task, viewing_date, new_completed) do
       {:ok, _completion} ->
         # Context broadcasts; handle_info will update the stream
         {:noreply, socket}
 
       {:error, _changeset} ->
         # LWW conflict - refresh actual state from DB
-        refreshed_completions = Checklists.get_completions_for_date(user, today)
+        refreshed_completions = Checklists.get_completions_for_date(user, viewing_date)
         actual_completed = task_completed?(refreshed_completions, task.id)
         {:noreply, stream_insert(socket, :tasks, {task, actual_completed})}
     end
@@ -216,10 +284,10 @@ defmodule HabitlistWeb.TodayLive do
   @impl true
   def handle_event("start_edit", %{"task-id" => task_id}, socket) do
     user = socket.assigns.current_scope.user
-    today = socket.assigns.today
+    viewing_date = socket.assigns.viewing_date
 
     task = Checklists.get_task!(user, task_id)
-    completions = Checklists.get_completions_for_date(user, today)
+    completions = Checklists.get_completions_for_date(user, viewing_date)
     completed = task_completed?(completions, task.id)
 
     socket =
@@ -239,9 +307,9 @@ defmodule HabitlistWeb.TodayLive do
 
         task_id ->
           user = socket.assigns.current_scope.user
-          today = socket.assigns.today
+          viewing_date = socket.assigns.viewing_date
           task = Checklists.get_task!(user, task_id)
-          completions = Checklists.get_completions_for_date(user, today)
+          completions = Checklists.get_completions_for_date(user, viewing_date)
           completed = task_completed?(completions, task.id)
 
           socket
@@ -329,9 +397,9 @@ defmodule HabitlistWeb.TodayLive do
 
   @impl true
   def handle_info({:task_updated, task}, socket) do
-    today = socket.assigns.today
+    viewing_date = socket.assigns.viewing_date
     user = socket.assigns.current_scope.user
-    completions = Checklists.get_completions_for_date(user, today)
+    completions = Checklists.get_completions_for_date(user, viewing_date)
     completed = task_completed?(completions, task.id)
 
     {:noreply, stream_insert(socket, :tasks, {task, completed})}
@@ -346,18 +414,18 @@ defmodule HabitlistWeb.TodayLive do
   def handle_info({:tasks_reordered, _task}, socket) do
     # Reordering requires a full stream reset to reflect new positions
     user = socket.assigns.current_scope.user
-    today = socket.assigns.today
+    viewing_date = socket.assigns.viewing_date
     tasks = Checklists.list_tasks(user)
-    completions = Checklists.get_completions_for_date(user, today)
+    completions = Checklists.get_completions_for_date(user, viewing_date)
 
     {:noreply, stream(socket, :tasks, tasks_with_completions(tasks, completions), reset: true)}
   end
 
   @impl true
   def handle_info({:task_unarchived, task}, socket) do
-    today = socket.assigns.today
+    viewing_date = socket.assigns.viewing_date
     user = socket.assigns.current_scope.user
-    completions = Checklists.get_completions_for_date(user, today)
+    completions = Checklists.get_completions_for_date(user, viewing_date)
     completed = task_completed?(completions, task.id)
 
     {:noreply, stream_insert(socket, :tasks, {task, completed})}
@@ -445,16 +513,32 @@ defmodule HabitlistWeb.TodayLive do
     "task-#{task.id}"
   end
 
+  @spec load_date(Phoenix.LiveView.Socket.t(), Date.t()) :: Phoenix.LiveView.Socket.t()
+  defp load_date(socket, %Date{} = date) do
+    user = socket.assigns.current_scope.user
+    tasks = Checklists.list_tasks(user)
+    completions = Checklists.get_completions_for_date(user, date)
+
+    socket
+    |> assign(:viewing_date, date)
+    |> stream(:tasks, tasks_with_completions(tasks, completions), reset: true)
+  end
+
   @spec maybe_refresh_date(Phoenix.LiveView.Socket.t(), Date.t()) :: Phoenix.LiveView.Socket.t()
   defp maybe_refresh_date(%{assigns: %{today: date}} = socket, date), do: socket
 
   defp maybe_refresh_date(socket, %Date{} = new_date) do
-    user = socket.assigns.current_scope.user
-    tasks = Checklists.list_tasks(user)
-    completions = Checklists.get_completions_for_date(user, new_date)
+    old_today = socket.assigns.today
+    was_viewing_today = socket.assigns.viewing_date == old_today
 
-    socket
-    |> assign(:today, new_date)
-    |> stream(:tasks, tasks_with_completions(tasks, completions), reset: true)
+    socket = assign(socket, :today, new_date)
+
+    # If the user was viewing "today", navigate to the new today
+    if was_viewing_today do
+      load_date(socket, new_date)
+    else
+      # User was viewing a specific past/future date, keep them there
+      socket
+    end
   end
 end

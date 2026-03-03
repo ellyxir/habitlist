@@ -16,7 +16,7 @@ defmodule HabitlistWeb.TodayLiveTest do
       today = Date.utc_today()
       formatted = Calendar.strftime(today, "%A, %B %-d")
 
-      assert has_element?(view, "#today-date", formatted)
+      assert has_element?(view, "#viewing-date", formatted)
     end
 
     test "does not display phoenix framework links", %{conn: conn} do
@@ -481,6 +481,132 @@ defmodule HabitlistWeb.TodayLiveTest do
     render(view)
   end
 
+  describe "date navigation" do
+    test "displays today's date by default", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      today = Date.utc_today()
+      formatted = Calendar.strftime(today, "%A, %B %-d")
+
+      assert has_element?(view, "#viewing-date", formatted)
+    end
+
+    test "navigating to /today/:date displays that date", %{conn: conn} do
+      yesterday = Date.add(Date.utc_today(), -1)
+      formatted = Calendar.strftime(yesterday, "%A, %B %-d")
+
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+
+      assert has_element?(view, "#viewing-date", formatted)
+    end
+
+    test "shows completions for the viewed date", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      yesterday = Date.add(Date.utc_today(), -1)
+
+      # Complete the task for yesterday
+      {:ok, _completion} = Habitlist.Checklists.toggle_completion(user, task, yesterday, true)
+
+      # View yesterday - should show as completed
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # View today - should show as not completed
+      {:ok, view, _html} = live(conn, ~p"/today")
+      refute has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "invalid date in URL redirects to today", %{conn: conn} do
+      {:error, {:live_redirect, %{to: "/today"}}} = live(conn, "/today/invalid-date")
+
+      # Follow the redirect
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      today = Date.utc_today()
+      formatted = Calendar.strftime(today, "%A, %B %-d")
+
+      assert has_element?(view, "#viewing-date", formatted)
+    end
+
+    test "clicking prev navigates to previous day", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#date-nav-prev")
+      |> render_click()
+
+      yesterday = Date.add(Date.utc_today(), -1)
+      formatted = Calendar.strftime(yesterday, "%A, %B %-d")
+
+      assert has_element?(view, "#viewing-date", formatted)
+      assert_patched(view, "/today/#{Date.to_iso8601(yesterday)}")
+    end
+
+    test "clicking next navigates to next day", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      view
+      |> element("#date-nav-next")
+      |> render_click()
+
+      tomorrow = Date.add(Date.utc_today(), 1)
+      formatted = Calendar.strftime(tomorrow, "%A, %B %-d")
+
+      assert has_element?(view, "#viewing-date", formatted)
+      assert_patched(view, "/today/#{Date.to_iso8601(tomorrow)}")
+    end
+
+    test "today button appears when viewing a different date", %{conn: conn} do
+      yesterday = Date.add(Date.utc_today(), -1)
+
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+
+      assert has_element?(view, "#goto-today-btn")
+    end
+
+    test "today button does not appear when viewing today", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/today")
+
+      refute has_element?(view, "#goto-today-btn")
+    end
+
+    test "clicking today button navigates to today", %{conn: conn} do
+      yesterday = Date.add(Date.utc_today(), -1)
+
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+
+      view
+      |> element("#goto-today-btn")
+      |> render_click()
+
+      today = Date.utc_today()
+      formatted = Calendar.strftime(today, "%A, %B %-d")
+
+      assert has_element?(view, "#viewing-date", formatted)
+      assert_patched(view, ~p"/today")
+    end
+
+    test "toggling completion on a past date saves for that date", %{conn: conn, user: user} do
+      task = task_fixture(user, %{name: "Test task"})
+      yesterday = Date.add(Date.utc_today(), -1)
+
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+
+      view
+      |> element("#task-#{task.id}-checkbox")
+      |> render_click()
+
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Verify it was saved for yesterday, not today
+      completions = Habitlist.Checklists.get_completions_for_date(user, yesterday)
+      assert Map.has_key?(completions, task.id)
+
+      today_completions = Habitlist.Checklists.get_completions_for_date(user, Date.utc_today())
+      refute Map.has_key?(today_completions, task.id)
+    end
+  end
+
   describe "auto date refresh" do
     test "refreshes date and completions when day changes via timer", %{conn: conn, user: user} do
       task = task_fixture(user, %{name: "Test task"})
@@ -494,14 +620,14 @@ defmodule HabitlistWeb.TodayLiveTest do
 
       # Verify task shows as completed for today
       assert has_element?(view, "#task-#{task.id}[data-completed='true']")
-      assert has_element?(view, "#today-date", Calendar.strftime(today, "%A, %B %-d"))
+      assert has_element?(view, "#viewing-date", Calendar.strftime(today, "%A, %B %-d"))
 
       # Send the check_date message with a simulated new date
       send(view.pid, {:check_date, tomorrow})
       render(view)
 
       # Date should be updated
-      assert has_element?(view, "#today-date", Calendar.strftime(tomorrow, "%A, %B %-d"))
+      assert has_element?(view, "#viewing-date", Calendar.strftime(tomorrow, "%A, %B %-d"))
 
       # Task should show as not completed (no completion for tomorrow)
       refute has_element?(view, "#task-#{task.id}[data-completed='true']")
@@ -523,6 +649,32 @@ defmodule HabitlistWeb.TodayLiveTest do
       render(view)
 
       # Should still show as completed (no unnecessary refresh)
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+    end
+
+    test "midnight rollover keeps user on past date when viewing history", %{
+      conn: conn,
+      user: user
+    } do
+      yesterday = Date.add(Date.utc_today(), -1)
+      tomorrow = Date.add(Date.utc_today(), 1)
+      task = task_fixture(user, %{name: "Test task"})
+
+      # Complete the task for yesterday
+      {:ok, _completion} = Habitlist.Checklists.toggle_completion(user, task, yesterday, true)
+
+      {:ok, view, _html} = live(conn, "/today/#{Date.to_iso8601(yesterday)}")
+
+      # Verify viewing yesterday with completion
+      assert has_element?(view, "#viewing-date", Calendar.strftime(yesterday, "%A, %B %-d"))
+      assert has_element?(view, "#task-#{task.id}[data-completed='true']")
+
+      # Simulate midnight rollover - real today becomes tomorrow
+      send(view.pid, {:check_date, tomorrow})
+      render(view)
+
+      # Should still be viewing yesterday, not auto-navigate to tomorrow
+      assert has_element?(view, "#viewing-date", Calendar.strftime(yesterday, "%A, %B %-d"))
       assert has_element?(view, "#task-#{task.id}[data-completed='true']")
     end
   end
