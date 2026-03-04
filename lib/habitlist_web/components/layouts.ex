@@ -52,6 +52,8 @@ defmodule HabitlistWeb.Layouts do
       </div>
     </main>
 
+    <.footer />
+
     <.flash_group flash={@flash} />
     """
   end
@@ -133,6 +135,35 @@ defmodule HabitlistWeb.Layouts do
         <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>
     </div>
+    """
+  end
+
+  @doc """
+  Renders the application footer with repository and license links.
+  """
+  def footer(assigns) do
+    ~H"""
+    <footer class="footer footer-center p-4 text-base-content/60 text-sm">
+      <div class="flex gap-4">
+        <a
+          href="https://codeberg.org/ellyxir/habitlist"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="link link-hover"
+        >
+          Source
+        </a>
+        <span>·</span>
+        <a
+          href="https://codeberg.org/ellyxir/habitlist/src/branch/main/LICENSE"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="link link-hover"
+        >
+          License
+        </a>
+      </div>
+    </footer>
     """
   end
 end
