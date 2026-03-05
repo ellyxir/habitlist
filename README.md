@@ -1,5 +1,7 @@
 # Habitlist
 
+> **NOTE:** The primary repository is on [Codeberg](https://codeberg.org/ellyxir/habitlist). Issues and pull requests should be submitted there.
+
 A local-first daily habit tracker with real-time sync across devices.
 
 ## Why?
