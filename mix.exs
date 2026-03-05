@@ -49,9 +49,13 @@ defmodule Habitlist.MixProject do
   def application do
     [
       mod: {Habitlist.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications:
+        [:logger, :runtime_tools, :crypto, :ssl] ++ extra_applications(Mix.target())
     ]
   end
+
+  defp extra_applications(:host), do: [:wx, :observer]
+  defp extra_applications(_), do: []
 
   def cli do
     [
@@ -98,7 +102,9 @@ defmodule Habitlist.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      # Desktop application support
+      {:desktop, github: "elixir-desktop/desktop"}
     ]
   end
 
