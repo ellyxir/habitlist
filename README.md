@@ -70,11 +70,13 @@ Set these environment variables:
 | `SMTP_PASSWORD` | If SMTP | SMTP password |
 | `MAILER_FROM` | No | Email "from" address (default: noreply@example.com) |
 
-## Desktop Build (Linux/NixOS)
+## Desktop Build
 
 Habitlist can run as a native desktop application using elixir-desktop.
 
-### NixOS Dependencies
+### Linux/NixOS
+
+#### NixOS Dependencies
 
 Add these to your `configuration.nix` or `home.nix`:
 
@@ -112,7 +114,7 @@ pkgs.mkShell {
 }
 ```
 
-### Other Linux Distributions
+#### Other Linux Distributions
 
 Install the equivalent packages:
 
@@ -124,16 +126,54 @@ sudo apt install libwxgtk-webview3.0-gtk3-dev libssl-dev
 sudo dnf install wxGTK3-devel webkit2gtk3-devel
 ```
 
-### Running Desktop Mode
+#### Running Desktop Mode (Linux)
 
 ```bash
-# Run in desktop mode
 HABITLIST_DESKTOP=1 mix run --no-halt
 ```
 
 The application will open in a native window with data stored in:
 - Database: `~/.local/share/habitlist/habitlist.db`
 - Config: `~/.config/habitlist/`
+
+### Windows
+
+#### Prerequisites
+
+1. **Erlang/OTP 27+** with wxWidgets support
+   ```powershell
+   winget install Erlang.ErlangOTP
+   ```
+
+2. **Elixir 1.18+**
+   - Download from [elixir-lang.org/install](https://elixir-lang.org/install.html#windows)
+
+3. **Visual C++ Build Tools** (for NIF compilation)
+   ```powershell
+   winget install Microsoft.VisualStudio.2022.BuildTools
+   ```
+   Then open Visual Studio Installer and add the "Desktop development with C++" workload.
+
+#### Building and Running (Windows)
+
+Clone the repository and use the build script:
+
+```powershell
+git clone https://codeberg.org/ellyxir/habitlist.git
+cd habitlist
+.\scripts\build-windows.ps1
+.\scripts\run-desktop.ps1
+```
+
+Or manually:
+
+```powershell
+$env:HABITLIST_DESKTOP=1; mix run --no-halt
+```
+
+The application will open in a native window with data stored in:
+- Database: `%LOCALAPPDATA%\habitlist\habitlist.db`
+- Config: `%APPDATA%\habitlist\`
 
 ## Deployment
 
