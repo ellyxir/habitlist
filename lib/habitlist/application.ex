@@ -56,7 +56,7 @@ defmodule Habitlist.Application do
         app: :habitlist,
         id: HabitlistWindow,
         title: "Habitlist",
-        size: {400, 700},
+        size: {1024, 768},
         url: &HabitlistWeb.Endpoint.url/0
       ]
     })
