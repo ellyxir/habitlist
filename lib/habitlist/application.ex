@@ -34,14 +34,20 @@ defmodule Habitlist.Application do
 
   defp setup_desktop do
     Habitlist.Desktop.ensure_directories!()
-    :ets.new(:habitlist_session, [:named_table, :public, read_concurrency: true])
-
+    create_session_table()
     Application.put_env(:habitlist, Habitlist.Repo, database: Habitlist.Desktop.database_path())
+  end
+
+  defp create_session_table do
+    :ets.new(:habitlist_session, [:named_table, :public, read_concurrency: true])
+  rescue
+    ArgumentError -> :ok
   end
 
   defp start_desktop_window(sup) do
     # Run migrations for fresh installs
-    Ecto.Migrator.run(Habitlist.Repo, :up, all: true)
+    migrations_path = Ecto.Migrator.migrations_path(Habitlist.Repo)
+    Ecto.Migrator.run(Habitlist.Repo, migrations_path, :up, all: true)
 
     # Start the desktop window
     Supervisor.start_child(sup, {
