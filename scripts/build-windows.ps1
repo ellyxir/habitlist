@@ -3,7 +3,7 @@
 # IMPORTANT: This script must be run from a Windows path, not a WSL/UNC path.
 # Either:
 #   1. Clone the repo on Windows: git clone https://codeberg.org/ellyxir/habitlist.git
-#   2. Or copy from WSL: Copy-Item -Recurse \\wsl.localhost\NixOS\home\nixos\projects\habitlist C:\projects\
+#   2. Or copy from WSL: Copy-Item -Recurse \\wsl.localhost\NixOS\path\to\habitlist C:\projects\
 #
 # Then run: .\scripts\build-windows.ps1
 
@@ -21,7 +21,7 @@ if ($PWD.Path -like "\\*") {
     Write-Host "     cd C:\projects\habitlist" -ForegroundColor Gray
     Write-Host "     .\scripts\build-windows.ps1`n" -ForegroundColor Gray
     Write-Host "  2. Copy from WSL:" -ForegroundColor White
-    Write-Host "     Copy-Item -Recurse \\wsl.localhost\NixOS\home\nixos\projects\habitlist C:\projects\" -ForegroundColor Gray
+    Write-Host "     Copy-Item -Recurse \\wsl.localhost\... C:\projects\" -ForegroundColor Gray
     Write-Host "     cd C:\projects\habitlist" -ForegroundColor Gray
     Write-Host "     .\scripts\build-windows.ps1" -ForegroundColor Gray
     exit 1
@@ -33,8 +33,8 @@ Write-Host "`nChecking prerequisites..." -ForegroundColor Yellow
 $erlang = Get-Command erl -ErrorAction SilentlyContinue
 if (-not $erlang) {
     Write-Host "ERROR: Erlang not found in PATH" -ForegroundColor Red
-    Write-Host "Download from: https://www.erlang.org/downloads" -ForegroundColor Gray
-    Write-Host "Make sure to add to PATH during installation" -ForegroundColor Gray
+    Write-Host "Install with: winget install Erlang.ErlangOTP" -ForegroundColor Gray
+    Write-Host "Or download from: https://www.erlang.org/downloads" -ForegroundColor Gray
     exit 1
 }
 $erlVersion = & erl -eval "io:format('~s', [erlang:system_info(otp_release)]), halt()." -noshell 2>$null
@@ -50,25 +50,35 @@ if (-not $elixir) {
 $elixirVersion = (& elixir --version | Select-String "Elixir").ToString().Trim()
 Write-Host "  $elixirVersion" -ForegroundColor Green
 
-# Check for Visual C++ Build Tools (cl.exe)
+# Check for and set up Visual C++ Build Tools
 $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$hasBuildTools = $false
+$vcvarsPath = $null
 if (Test-Path $vsWhere) {
     $vsPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
     if ($vsPath) {
-        $hasBuildTools = $true
-        Write-Host "  Visual C++ Build Tools found" -ForegroundColor Green
+        $vcvarsPath = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+        if (Test-Path $vcvarsPath) {
+            Write-Host "  Visual C++ Build Tools found" -ForegroundColor Green
+            Write-Host "  Setting up build environment..." -ForegroundColor Gray
+            # Import VS environment variables
+            cmd /c "`"$vcvarsPath`" >nul 2>&1 && set" | ForEach-Object {
+                if ($_ -match '^([^=]+)=(.*)') {
+                    [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2])
+                }
+            }
+        }
     }
 }
-if (-not $hasBuildTools) {
+if (-not $vcvarsPath -or -not (Test-Path $vcvarsPath)) {
     Write-Host "WARNING: Visual C++ Build Tools not detected" -ForegroundColor Yellow
-    Write-Host "  NIFs may fail to compile. Install from:" -ForegroundColor Gray
-    Write-Host "  https://visualstudio.microsoft.com/visual-cpp-build-tools/" -ForegroundColor Gray
-    Write-Host "  Select 'Desktop development with C++'" -ForegroundColor Gray
+    Write-Host "  NIF compilation may fail. Install with:" -ForegroundColor Gray
+    Write-Host "  winget install Microsoft.VisualStudio.2022.BuildTools" -ForegroundColor Gray
+    Write-Host "  Then add C++ workload via Visual Studio Installer" -ForegroundColor Gray
 }
 
 # Get dependencies
 Write-Host "`nFetching dependencies..." -ForegroundColor Yellow
+& mix local.hex --force --if-missing
 & mix deps.get
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: Failed to fetch dependencies" -ForegroundColor Red
@@ -86,7 +96,5 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "`n=== Build successful! ===" -ForegroundColor Green
 Write-Host "`nTo run the desktop app:" -ForegroundColor Cyan
 Write-Host '  .\scripts\run-desktop.ps1' -ForegroundColor White
-Write-Host "  # or: " -NoNewline -ForegroundColor Gray
-Write-Host '$env:HABITLIST_DESKTOP=1; mix run --no-halt' -ForegroundColor White
 Write-Host "`nData will be stored in:" -ForegroundColor Cyan
 Write-Host "  $env:LOCALAPPDATA\habitlist\" -ForegroundColor White

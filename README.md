@@ -141,26 +141,34 @@ The application will open in a native window with data stored in:
 #### Prerequisites
 
 1. **Erlang/OTP 27+** with wxWidgets support
-   - Download from [erlang.org/downloads](https://www.erlang.org/downloads)
-   - The Windows installer includes wxWidgets
+   ```powershell
+   winget install Erlang.ErlangOTP
+   ```
 
 2. **Elixir 1.18+**
    - Download from [elixir-lang.org/install](https://elixir-lang.org/install.html#windows)
 
 3. **Visual C++ Build Tools** (for NIF compilation)
-   - Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-   - Select "Desktop development with C++"
+   ```powershell
+   winget install Microsoft.VisualStudio.2022.BuildTools
+   ```
+   Then open Visual Studio Installer and add the "Desktop development with C++" workload.
 
-#### Running Desktop Mode (Windows)
+#### Building and Running (Windows)
+
+Clone the repository and use the build script:
+
+```powershell
+git clone https://codeberg.org/ellyxir/habitlist.git
+cd habitlist
+.\scripts\build-windows.ps1
+.\scripts\run-desktop.ps1
+```
+
+Or manually:
 
 ```powershell
 $env:HABITLIST_DESKTOP=1; mix run --no-halt
-```
-
-Or in Command Prompt:
-
-```cmd
-set HABITLIST_DESKTOP=1 && mix run --no-halt
 ```
 
 The application will open in a native window with data stored in:
