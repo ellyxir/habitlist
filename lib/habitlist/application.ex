@@ -34,14 +34,7 @@ defmodule Habitlist.Application do
 
   defp setup_desktop do
     Habitlist.Desktop.ensure_directories!()
-    create_session_table()
     Application.put_env(:habitlist, Habitlist.Repo, database: Habitlist.Desktop.database_path())
-  end
-
-  defp create_session_table do
-    :ets.new(:habitlist_session, [:named_table, :public, read_concurrency: true])
-  rescue
-    ArgumentError -> :ok
   end
 
   if Code.ensure_loaded?(Desktop) do

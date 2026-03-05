@@ -1,21 +1,14 @@
 defmodule HabitlistWeb.Endpoint do
-  # Desktop.Endpoint provides dynamic port support for native app
-  # It's only available in dev/prod (desktop dependency is env-restricted)
-  # In test, we use standard Phoenix.Endpoint
   use Phoenix.Endpoint, otp_app: :habitlist
 
-  # For desktop mode, use ETS session storage.
-  # For web mode, use cookie storage.
-  @session_options (if Application.compile_env(:habitlist, :desktop_mode, false) do
-                      [store: :ets, key: "_habitlist_key", table: :habitlist_session]
-                    else
-                      [
-                        store: :cookie,
-                        key: "_habitlist_key",
-                        signing_salt: "q9n5Bphp",
-                        same_site: "Lax"
-                      ]
-                    end)
+  # Cookie sessions work for both web and desktop modes.
+  # Desktop mode runs on localhost, so cookies are fine.
+  @session_options [
+    store: :cookie,
+    key: "_habitlist_key",
+    signing_salt: "q9n5Bphp",
+    same_site: "Lax"
+  ]
 
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [connect_info: [session: @session_options]],
