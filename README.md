@@ -70,11 +70,13 @@ Set these environment variables:
 | `SMTP_PASSWORD` | If SMTP | SMTP password |
 | `MAILER_FROM` | No | Email "from" address (default: noreply@example.com) |
 
-## Desktop Build (Linux/NixOS)
+## Desktop Build
 
 Habitlist can run as a native desktop application using elixir-desktop.
 
-### NixOS Dependencies
+### Linux/NixOS
+
+#### NixOS Dependencies
 
 Add these to your `configuration.nix` or `home.nix`:
 
@@ -112,7 +114,7 @@ pkgs.mkShell {
 }
 ```
 
-### Other Linux Distributions
+#### Other Linux Distributions
 
 Install the equivalent packages:
 
@@ -124,16 +126,46 @@ sudo apt install libwxgtk-webview3.0-gtk3-dev libssl-dev
 sudo dnf install wxGTK3-devel webkit2gtk3-devel
 ```
 
-### Running Desktop Mode
+#### Running Desktop Mode (Linux)
 
 ```bash
-# Run in desktop mode
 HABITLIST_DESKTOP=1 mix run --no-halt
 ```
 
 The application will open in a native window with data stored in:
 - Database: `~/.local/share/habitlist/habitlist.db`
 - Config: `~/.config/habitlist/`
+
+### Windows
+
+#### Prerequisites
+
+1. **Erlang/OTP 27+** with wxWidgets support
+   - Download from [erlang.org/downloads](https://www.erlang.org/downloads)
+   - The Windows installer includes wxWidgets
+
+2. **Elixir 1.18+**
+   - Download from [elixir-lang.org/install](https://elixir-lang.org/install.html#windows)
+
+3. **Visual C++ Build Tools** (for NIF compilation)
+   - Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+   - Select "Desktop development with C++"
+
+#### Running Desktop Mode (Windows)
+
+```powershell
+$env:HABITLIST_DESKTOP=1; mix run --no-halt
+```
+
+Or in Command Prompt:
+
+```cmd
+set HABITLIST_DESKTOP=1 && mix run --no-halt
+```
+
+The application will open in a native window with data stored in:
+- Database: `%LOCALAPPDATA%\habitlist\habitlist.db`
+- Config: `%APPDATA%\habitlist\`
 
 ## Deployment
 
