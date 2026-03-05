@@ -54,7 +54,11 @@ defmodule Habitlist.MixProject do
     ]
   end
 
-  defp extra_applications(:host), do: [:wx, :observer]
+  # wx/observer only in dev/prod, not test (CI doesn't have wxWidgets)
+  defp extra_applications(:host) do
+    if Mix.env() != :test, do: [:wx, :observer], else: []
+  end
+
   defp extra_applications(_), do: []
 
   def cli do
@@ -103,8 +107,8 @@ defmodule Habitlist.MixProject do
       {:bandit, "~> 1.5"},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      # Desktop application support
-      {:desktop, github: "elixir-desktop/desktop"}
+      # Desktop application support (dev/prod only - requires wxWidgets)
+      {:desktop, github: "elixir-desktop/desktop", only: [:dev, :prod]}
     ]
   end
 

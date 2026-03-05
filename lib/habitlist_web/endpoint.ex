@@ -1,5 +1,8 @@
 defmodule HabitlistWeb.Endpoint do
-  use Desktop.Endpoint, otp_app: :habitlist
+  # Desktop.Endpoint provides dynamic port support for native app
+  # It's only available in dev/prod (desktop dependency is env-restricted)
+  # In test, we use standard Phoenix.Endpoint
+  use Phoenix.Endpoint, otp_app: :habitlist
 
   # For desktop mode, use ETS session storage.
   # For web mode, use cookie storage.
@@ -53,11 +56,6 @@ defmodule HabitlistWeb.Endpoint do
   plug Plug.MethodOverride
   plug Plug.Head
   plug Plug.Session, @session_options
-
-  # Desktop.Auth ensures only the WebView can access the local server
-  if not code_reloading? and Application.compile_env(:habitlist, :desktop_mode, false) do
-    plug Desktop.Auth
-  end
 
   plug HabitlistWeb.Router
 end

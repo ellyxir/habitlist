@@ -44,22 +44,28 @@ defmodule Habitlist.Application do
     ArgumentError -> :ok
   end
 
-  defp start_desktop_window(sup) do
-    # Run migrations for fresh installs
-    migrations_path = Ecto.Migrator.migrations_path(Habitlist.Repo)
-    Ecto.Migrator.run(Habitlist.Repo, migrations_path, :up, all: true)
+  if Code.ensure_loaded?(Desktop) do
+    defp start_desktop_window(sup) do
+      # Run migrations for fresh installs
+      migrations_path = Ecto.Migrator.migrations_path(Habitlist.Repo)
+      Ecto.Migrator.run(Habitlist.Repo, migrations_path, :up, all: true)
 
-    # Start the desktop window
-    Supervisor.start_child(sup, {
-      Desktop.Window,
-      [
-        app: :habitlist,
-        id: HabitlistWindow,
-        title: "Habitlist",
-        size: {1024, 768},
-        url: &HabitlistWeb.Endpoint.url/0
-      ]
-    })
+      # Start the desktop window
+      window_module = Module.concat(Desktop, Window)
+
+      Supervisor.start_child(sup, {
+        window_module,
+        [
+          app: :habitlist,
+          id: HabitlistWindow,
+          title: "Habitlist",
+          size: {1024, 768},
+          url: &HabitlistWeb.Endpoint.url/0
+        ]
+      })
+    end
+  else
+    defp start_desktop_window(_sup), do: :ok
   end
 
   # Tell Phoenix to update the endpoint configuration
