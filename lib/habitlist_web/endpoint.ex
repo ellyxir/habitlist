@@ -1,6 +1,23 @@
 defmodule HabitlistWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :habitlist
 
+  # Override url/0 to handle dynamic port (port: 0) in desktop mode.
+  # When port is 0, Phoenix assigns a random port at runtime.
+  defoverridable url: 0
+
+  def url do
+    url = super()
+
+    case Keyword.get(config(:http), :port, 4000) do
+      0 ->
+        {:ok, {_ip, port}} = server_info(:http)
+        String.replace(url, ":0", ":#{port}")
+
+      _port ->
+        url
+    end
+  end
+
   # Cookie sessions work for both web and desktop modes.
   # Desktop mode runs on localhost, so cookies are fine.
   @session_options [
