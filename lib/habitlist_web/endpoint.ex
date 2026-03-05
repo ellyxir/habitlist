@@ -1,9 +1,25 @@
 defmodule HabitlistWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :habitlist
 
-  # The session will be stored in the cookie and signed,
-  # this means its contents can be read but not tampered with.
-  # Set :encryption_salt if you would also like to encrypt it.
+  # Override url/0 to handle dynamic port (port: 0) in desktop mode.
+  # When port is 0, Phoenix assigns a random port at runtime.
+  defoverridable url: 0
+
+  def url do
+    url = super()
+
+    case Keyword.get(config(:http), :port, 4000) do
+      0 ->
+        {:ok, {_ip, port}} = server_info(:http)
+        String.replace(url, ":0", ":#{port}")
+
+      _port ->
+        url
+    end
+  end
+
+  # Cookie sessions work for both web and desktop modes.
+  # Desktop mode runs on localhost, so cookies are fine.
   @session_options [
     store: :cookie,
     key: "_habitlist_key",
@@ -50,5 +66,6 @@ defmodule HabitlistWeb.Endpoint do
   plug Plug.MethodOverride
   plug Plug.Head
   plug Plug.Session, @session_options
+
   plug HabitlistWeb.Router
 end

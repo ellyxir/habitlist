@@ -30,7 +30,7 @@ Eventually I'd like this app to publish to ActivityPub (Fediverse) and ATProto (
 ## Prerequisites
 
 - Elixir 1.18+
-- Erlang/OTP 27+
+- Erlang/OTP 27+ (with wxWidgets support for desktop mode)
 
 ## Development Setup
 
@@ -69,6 +69,71 @@ Set these environment variables:
 | `SMTP_USERNAME` | If SMTP | SMTP username |
 | `SMTP_PASSWORD` | If SMTP | SMTP password |
 | `MAILER_FROM` | No | Email "from" address (default: noreply@example.com) |
+
+## Desktop Build (Linux/NixOS)
+
+Habitlist can run as a native desktop application using elixir-desktop.
+
+### NixOS Dependencies
+
+Add these to your `configuration.nix` or `home.nix`:
+
+```nix
+environment.systemPackages = with pkgs; [
+  # Erlang with wx support (included in nixpkgs erlang)
+  erlang
+  elixir
+
+  # wxWidgets with WebView support
+  wxGTK32
+  webkitgtk_4_1
+
+  # Build dependencies
+  gcc
+  gnumake
+  pkg-config
+];
+```
+
+Or in a development shell:
+
+```nix
+{ pkgs ? import <nixpkgs> {} }:
+pkgs.mkShell {
+  buildInputs = with pkgs; [
+    erlang
+    elixir
+    wxGTK32
+    webkitgtk_4_1
+    gcc
+    gnumake
+    pkg-config
+  ];
+}
+```
+
+### Other Linux Distributions
+
+Install the equivalent packages:
+
+```bash
+# Debian/Ubuntu
+sudo apt install libwxgtk-webview3.0-gtk3-dev libssl-dev
+
+# Fedora
+sudo dnf install wxGTK3-devel webkit2gtk3-devel
+```
+
+### Running Desktop Mode
+
+```bash
+# Run in desktop mode
+HABITLIST_DESKTOP=1 mix run --no-halt
+```
+
+The application will open in a native window with data stored in:
+- Database: `~/.local/share/habitlist/habitlist.db`
+- Config: `~/.config/habitlist/`
 
 ## Deployment
 

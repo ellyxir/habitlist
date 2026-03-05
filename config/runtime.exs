@@ -20,7 +20,21 @@ if System.get_env("PHX_SERVER") do
   config :habitlist, HabitlistWeb.Endpoint, server: true
 end
 
-if config_env() == :prod do
+# Desktop mode - uses XDG directories for data storage
+if System.get_env("HABITLIST_DESKTOP") do
+  config :habitlist, desktop_mode: true
+
+  config :habitlist, HabitlistWeb.Endpoint,
+    http: [ip: {127, 0, 0, 1}, port: 0],
+    server: true,
+    secret_key_base: :crypto.strong_rand_bytes(64) |> Base.encode64(),
+    code_reloader: false,
+    check_origin: false
+
+  config :logger, level: :info
+end
+
+if config_env() == :prod and not System.get_env("HABITLIST_DESKTOP") do
   database_path =
     System.get_env("DATABASE_PATH") ||
       raise """

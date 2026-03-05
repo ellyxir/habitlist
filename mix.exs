@@ -4,7 +4,7 @@ defmodule Habitlist.MixProject do
   def project do
     [
       app: :habitlist,
-      version: "0.4.5",
+      version: "0.5.0",
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -49,9 +49,17 @@ defmodule Habitlist.MixProject do
   def application do
     [
       mod: {Habitlist.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications:
+        [:logger, :runtime_tools, :crypto, :ssl] ++ extra_applications(Mix.target())
     ]
   end
+
+  # wx/observer only in dev/prod, not test (CI doesn't have wxWidgets)
+  defp extra_applications(:host) do
+    if Mix.env() != :test, do: [:wx, :observer], else: []
+  end
+
+  defp extra_applications(_), do: []
 
   def cli do
     [
@@ -98,7 +106,9 @@ defmodule Habitlist.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      # Desktop application support (dev/prod only - requires wxWidgets)
+      {:desktop, github: "elixir-desktop/desktop", only: [:dev, :prod]}
     ]
   end
 
