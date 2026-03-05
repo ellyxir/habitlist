@@ -16,7 +16,8 @@ jobs:
       - uses: https://code.forgejo.org/actions/checkout@v4
       - name: Install system dependencies
         run: |
-          apt-get update -q && apt-get install -y -q inotify-tools
+          apt-get update -q
+          apt-get install -y -q inotify-tools libwxgtk-webview3.0-gtk3-dev || apt-get install -y -q inotify-tools libwxgtk-webview3.2-dev
           git config --global user.email "ci@localhost"
           git config --global user.name "CI"
       - uses: https://codeberg.org/ellyxir/setup-beam@v1.19.2
