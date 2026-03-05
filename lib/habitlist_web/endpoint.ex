@@ -1,15 +1,18 @@
 defmodule HabitlistWeb.Endpoint do
-  use Phoenix.Endpoint, otp_app: :habitlist
+  use Desktop.Endpoint, otp_app: :habitlist
 
-  # The session will be stored in the cookie and signed,
-  # this means its contents can be read but not tampered with.
-  # Set :encryption_salt if you would also like to encrypt it.
-  @session_options [
-    store: :cookie,
-    key: "_habitlist_key",
-    signing_salt: "q9n5Bphp",
-    same_site: "Lax"
-  ]
+  # For desktop mode, use ETS session storage.
+  # For web mode, use cookie storage.
+  @session_options (if Application.compile_env(:habitlist, :desktop_mode, false) do
+                      [store: :ets, key: "_habitlist_key", table: :habitlist_session]
+                    else
+                      [
+                        store: :cookie,
+                        key: "_habitlist_key",
+                        signing_salt: "q9n5Bphp",
+                        same_site: "Lax"
+                      ]
+                    end)
 
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [connect_info: [session: @session_options]],
@@ -50,5 +53,11 @@ defmodule HabitlistWeb.Endpoint do
   plug Plug.MethodOverride
   plug Plug.Head
   plug Plug.Session, @session_options
+
+  # Desktop.Auth ensures only the WebView can access the local server
+  if not code_reloading? and Application.compile_env(:habitlist, :desktop_mode, false) do
+    plug Desktop.Auth
+  end
+
   plug HabitlistWeb.Router
 end
