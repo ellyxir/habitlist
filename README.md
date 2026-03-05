@@ -127,11 +127,8 @@ sudo dnf install wxGTK3-devel webkit2gtk3-devel
 ### Running Desktop Mode
 
 ```bash
-# Build assets
-mix assets.deploy
-
-# Run in desktop mode (imports config/desktop.exs)
-elixir -e "Application.put_env(:habitlist, :desktop_mode, true)" -S mix run --no-halt
+# Run in desktop mode
+HABITLIST_DESKTOP=1 mix run --no-halt
 ```
 
 The application will open in a native window with data stored in:
